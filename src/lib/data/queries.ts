@@ -46,7 +46,6 @@ export async function getCurrentUserAgentSettings() {
       where: { id: userId },
       select: {
         telegramChatId: true,
-        ntfyTopicUrl: true,
       },
     }),
     prisma.apiKey.findMany({
@@ -64,8 +63,9 @@ export async function getCurrentUserAgentSettings() {
 
   return {
     telegramChatId: user?.telegramChatId ?? "",
-    ntfyTopicUrl: user?.ntfyTopicUrl ?? "",
     telegramBotConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
+    telegramBotUsername:
+      process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || "",
     apiKeys,
   };
 }

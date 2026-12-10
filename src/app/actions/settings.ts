@@ -2,7 +2,7 @@
 
 import { hashApiKey } from "@/lib/api-auth";
 import { getServerAuthSession } from "@/lib/auth";
-import { isSafeNtfyUrl, sendPhoneNotification } from "@/lib/notifications";
+import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -26,16 +26,6 @@ const notificationSettingsSchema = z.object({
     .refine(
       (val) => !val || /^-?\d+$/.test(val),
       "Telegram Chat ID must be numeric (e.g. 123456789).",
-    ),
-  ntfyTopicUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .default("")
-    .refine(
-      (val) => !val || isSafeNtfyUrl(val),
-      "ntfy Topic URL must be a valid public https:// URL with a topic path (e.g. https://ntfy.sh/my-secret-topic).",
     ),
 });
 
@@ -119,7 +109,6 @@ export async function revokeApiKey(id: string) {
 
 export async function updateNotificationSettings(input: {
   telegramChatId: string;
-  ntfyTopicUrl: string;
 }) {
   const session = await getServerAuthSession();
   if (!session?.user?.id) {
@@ -139,7 +128,6 @@ export async function updateNotificationSettings(input: {
       where: { id: session.user.id },
       data: {
         telegramChatId: parsed.data.telegramChatId || null,
-        ntfyTopicUrl: parsed.data.ntfyTopicUrl || null,
       },
     });
     revalidatePath("/settings");
@@ -163,7 +151,7 @@ export async function sendTestNotification() {
     {
       title: "JobTrack Test Notification",
       message:
-        "Your phone notifications are connected! You'll receive alerts here whenever your agent finds matching jobs.",
+        "Your Telegram notifications are connected! You'll receive alerts here whenever your agent finds matching jobs.",
     },
     session.user.id,
   );
@@ -173,7 +161,7 @@ export async function sendTestNotification() {
       success: false as const,
       error:
         result.errors[0] ||
-        "No notification channel configured yet. Save a Telegram Chat ID or ntfy Topic URL first.",
+        "Telegram is not ready yet. Save your numeric Chat ID above and make sure you've tapped Start in the Telegram bot.",
     };
   }
 

@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       {
         sent: false,
         message:
-          "No notification channel configured. Set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID or NTFY_TOPIC_URL.",
+          "Telegram notifications are not configured. Set TELEGRAM_BOT_TOKEN on the server and save your Telegram Chat ID in /settings.",
       },
       { status: 200 },
     );

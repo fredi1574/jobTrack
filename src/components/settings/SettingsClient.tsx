@@ -21,6 +21,7 @@ import {
   Bot,
   Check,
   Copy,
+  ExternalLink,
   KeyRound,
   Plus,
   Send,
@@ -40,8 +41,8 @@ interface ApiKeyItem {
 interface SettingsClientProps {
   initialSettings: {
     telegramChatId: string;
-    ntfyTopicUrl: string;
     telegramBotConfigured: boolean;
+    telegramBotUsername: string;
     apiKeys: ApiKeyItem[];
   };
 }
@@ -67,8 +68,8 @@ export default function SettingsClient({
   const [telegramChatId, setTelegramChatId] = useState(
     initialSettings.telegramChatId,
   );
-  const [ntfyTopicUrl, setNtfyTopicUrl] = useState(
-    initialSettings.ntfyTopicUrl,
+  const [savedChatId, setSavedChatId] = useState(
+    initialSettings.telegramChatId,
   );
 
   const [isCreatingKey, startCreateKey] = useTransition();
@@ -128,10 +129,10 @@ export default function SettingsClient({
     startSaveNotif(async () => {
       const res = await updateNotificationSettings({
         telegramChatId,
-        ntfyTopicUrl,
       });
       if (res.success) {
-        toast.success("Notification settings saved.");
+        setSavedChatId(telegramChatId.trim());
+        toast.success("Telegram notification settings saved.");
       } else {
         toast.error(res.error || "Failed to save settings.");
       }
@@ -142,11 +143,9 @@ export default function SettingsClient({
     startTestNotif(async () => {
       const res = await sendTestNotification();
       if (res.success) {
-        toast.success(
-          `Test notification sent via ${res.channels?.join(", ") || "configured channel"}!`,
-        );
+        toast.success("Test message sent! Check Telegram on your phone.");
       } else {
-        toast.error(res.error || "Failed to send test notification.");
+        toast.error(res.error || "Failed to send test message.");
       }
     });
   };
@@ -266,63 +265,151 @@ export default function SettingsClient({
         </CardContent>
       </Card>
 
-      {/* Phone Notifications Card */}
+      {/* Telegram Phone Notifications Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Bell className="text-primary size-5" />
-            Phone Notifications
-          </CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Bell className="text-primary size-5" />
+              Telegram Phone Notifications
+            </CardTitle>
+            {initialSettings.telegramBotConfigured && savedChatId ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="size-1.5 rounded-full bg-emerald-500" />
+                Connected
+              </span>
+            ) : !initialSettings.telegramBotConfigured ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                Server bot not configured
+              </span>
+            ) : null}
+          </div>
           <CardDescription>
-            Receive instant push alerts on your phone whenever your agent queues
-            new &ldquo;To Apply&rdquo; jobs or updates an application.
+            Get instant Telegram alerts on your phone whenever your agent finds
+            a matching job and prepares a tailored resume.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
+          {!initialSettings.telegramBotConfigured && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
+              <strong>Admin setup needed:</strong> Add{" "}
+              <code className="bg-background/70 rounded px-1 py-0.5 font-mono">
+                TELEGRAM_BOT_TOKEN
+              </code>{" "}
+              (from{" "}
+              <a
+                href="https://t.me/BotFather"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                @BotFather
+              </a>
+              ) to your server environment variables before sending test
+              messages.
+            </div>
+          )}
+
+          {/* Step-by-step setup guide */}
+          <div className="bg-muted/50 border-border space-y-2.5 rounded-lg border p-4 text-sm">
+            <p className="font-medium">How to connect Telegram (30 seconds):</p>
+            <ol className="text-muted-foreground list-decimal space-y-2 pl-5 text-xs leading-relaxed sm:text-sm">
+              <li>
+                <strong className="text-foreground">Start the bot:</strong>{" "}
+                {initialSettings.telegramBotUsername ? (
+                  <>
+                    Open{" "}
+                    <a
+                      href={`https://t.me/${initialSettings.telegramBotUsername}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary inline-flex items-center gap-0.5 font-medium underline underline-offset-2"
+                    >
+                      @{initialSettings.telegramBotUsername}
+                      <ExternalLink className="size-3" />
+                    </a>{" "}
+                    in Telegram and tap{" "}
+                    <strong className="text-foreground">Start</strong>.
+                  </>
+                ) : (
+                  <>
+                    Open your JobTrack Telegram bot in Telegram and tap{" "}
+                    <strong className="text-foreground">Start</strong> (or send{" "}
+                    <code className="bg-background rounded px-1 py-0.5 font-mono text-xs">
+                      /start
+                    </code>
+                    ). Telegram requires this once before a bot can message you.
+                  </>
+                )}
+              </li>
+              <li>
+                <strong className="text-foreground">
+                  Find your numeric Chat ID:
+                </strong>{" "}
+                Open{" "}
+                <a
+                  href="https://t.me/userinfobot"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary inline-flex items-center gap-0.5 font-medium underline underline-offset-2"
+                >
+                  @userinfobot
+                  <ExternalLink className="size-3" />
+                </a>{" "}
+                on Telegram and tap{" "}
+                <strong className="text-foreground">Start</strong> — it
+                immediately replies with your{" "}
+                <strong className="text-foreground">Id</strong> (a number like{" "}
+                <code className="bg-background rounded px-1 py-0.5 font-mono text-xs">
+                  123456789
+                </code>
+                ).
+              </li>
+              <li>
+                <strong className="text-foreground">Save &amp; test:</strong>{" "}
+                Paste that number below, click{" "}
+                <strong className="text-foreground">
+                  Save Telegram Settings
+                </strong>
+                , then click{" "}
+                <strong className="text-foreground">Send Test Message</strong>.
+              </li>
+            </ol>
+          </div>
+
           <form onSubmit={handleSaveNotifications} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="telegramChatId">Telegram Chat ID</Label>
+              <Label htmlFor="telegramChatId">Your Telegram Chat ID</Label>
               <Input
                 id="telegramChatId"
+                inputMode="numeric"
                 placeholder="e.g. 123456789"
                 value={telegramChatId}
                 onChange={(e) => setTelegramChatId(e.target.value)}
               />
               <p className="text-muted-foreground text-xs">
-                {initialSettings.telegramBotConfigured
-                  ? "Send /start to this site's Telegram bot, then paste your numeric Chat ID here."
-                  : "Telegram bot token is not yet configured on this server — you can use ntfy.sh below right away."}
+                Numbers only (do not enter your @username). Leave blank and save
+                to disable Telegram alerts.
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="ntfyTopicUrl">ntfy.sh Topic URL (Free Push App)</Label>
-              <Input
-                id="ntfyTopicUrl"
-                type="url"
-                placeholder="https://ntfy.sh/your-hard-to-guess-topic"
-                value={ntfyTopicUrl}
-                onChange={(e) => setNtfyTopicUrl(e.target.value)}
-              />
-              <p className="text-muted-foreground text-xs">
-                Install the free <strong>ntfy</strong> app on iOS/Android,
-                subscribe to a private hard-to-guess topic name, and paste its
-                full <code>https://ntfy.sh/...</code> URL here.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" disabled={isSavingNotif}>
-                {isSavingNotif ? "Saving..." : "Save Notification Settings"}
+                {isSavingNotif ? "Saving..." : "Save Telegram Settings"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                disabled={isTestingNotif}
+                disabled={isTestingNotif || !savedChatId}
                 onClick={handleTestNotification}
+                title={
+                  !savedChatId
+                    ? "Save your Telegram Chat ID first"
+                    : "Send a test message to your Telegram"
+                }
               >
                 <Send className="size-3.5" />
-                {isTestingNotif ? "Sending..." : "Send Test Ping"}
+                {isTestingNotif ? "Sending..." : "Send Test Message"}
               </Button>
             </div>
           </form>
@@ -345,8 +432,8 @@ export default function SettingsClient({
           <ol className="text-muted-foreground list-inside list-decimal space-y-1.5">
             <li>Generate a personal API key above and copy it.</li>
             <li>
-              Configure your Telegram Chat ID or ntfy.sh Topic URL and click{" "}
-              <strong className="text-foreground">Send Test Ping</strong>.
+              Save your Telegram Chat ID and click{" "}
+              <strong className="text-foreground">Send Test Message</strong>.
             </li>
             <li>
               Pass{" "}
