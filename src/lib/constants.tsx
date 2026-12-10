@@ -1,5 +1,6 @@
 import {
   BadgeX,
+  Bookmark,
   ClipboardList,
   Handshake,
   MailCheck,
@@ -7,6 +8,7 @@ import {
 } from "lucide-react";
 
 export const POSSIBLE_APPLICATION_STATUSES = [
+  "To Apply",
   "Applied",
   "Assessment",
   "Interview",
@@ -15,45 +17,59 @@ export const POSSIBLE_APPLICATION_STATUSES = [
 ] as const;
 
 export const STATUS_COLORS: Record<string, string> = {
+  "to apply":
+    "bg-indigo-500/12 text-indigo-700 ring-1 ring-inset ring-indigo-500/25 hover:bg-indigo-500/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/25 dark:hover:bg-indigo-500/25",
   applied:
-    "bg-sky-200 text-sky-500 hover:bg-sky-300 hover:text-sky-600 border border-sky-300 dark:text-sky-400 dark:bg-sky-900 dark:hover:bg-sky-700 dark:hover:text-sky-300 group-hover:bg-sky-300/80 dark:group-hover:bg-sky-800",
+    "bg-sky-500/12 text-sky-700 ring-1 ring-inset ring-sky-500/25 hover:bg-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/25 dark:hover:bg-sky-500/25",
   assessment:
-    "bg-yellow-200 text-yellow-500 hover:bg-yellow-300 hover:text-yellow-600 border border-yellow-300 dark:bg-yellow-900 dark:text-yellow-400 dark:hover:bg-yellow-700 dark:hover:text-yellow-300 group-hover:bg-yellow-300/80 dark:group-hover:bg-yellow-800",
+    "bg-amber-500/12 text-amber-700 ring-1 ring-inset ring-amber-500/25 hover:bg-amber-500/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25 dark:hover:bg-amber-500/25",
   interview:
-    "bg-purple-200 text-purple-500 hover:bg-purple-300 hover:text-purple-600 border border-purple-300 dark:bg-purple-900 dark:text-purple-400 dark:hover:bg-purple-700 dark:hover:text-purple-300 group-hover:bg-purple-300/80 dark:group-hover:bg-purple-800",
+    "bg-purple-500/12 text-purple-700 ring-1 ring-inset ring-purple-500/25 hover:bg-purple-500/20 dark:bg-purple-500/15 dark:text-purple-300 dark:ring-purple-400/25 dark:hover:bg-purple-500/25",
   offer:
-    "bg-green-200 text-green-500 hover:bg-green-300 hover:text-green-600 border border-green-300 dark:bg-green-900 dark:text-green-400 dark:hover:bg-green-700 dark:hover:text-green-300 group-hover:bg-green-300/80 dark:group-hover:bg-green-800",
+    "bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/25 hover:bg-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25 dark:hover:bg-emerald-500/25",
   rejected:
-    "bg-red-200 text-red-500 hover:bg-red-300 hover:text-red-600 border border-red-300 dark:text-red-400 dark:bg-red-900 dark:hover:bg-red-700 dark:hover:text-red-300 group-hover:bg-red-300/80 dark:group-hover:bg-red-800",
+    "bg-rose-500/12 text-rose-700 ring-1 ring-inset ring-rose-500/25 hover:bg-rose-500/20 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/25 dark:hover:bg-rose-500/25",
 };
 
 export const STATUS_ICONS: Record<string, React.ReactNode> = {
-  applied: <MailCheck className="mr-1 size-5 text-sky-500 dark:text-sky-400" />,
+  "to apply": (
+    <Bookmark className="size-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+  ),
+  applied: (
+    <MailCheck className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+  ),
   assessment: (
-    <ClipboardList className="mr-1 size-5 text-yellow-500 dark:text-yellow-400" />
+    <ClipboardList className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
   ),
   interview: (
-    <MessagesSquare className="mr-1 size-5 text-purple-500 dark:text-purple-400" />
+    <MessagesSquare className="size-3.5 shrink-0 text-purple-600 dark:text-purple-400" />
   ),
   offer: (
-    <Handshake className="mr-1 size-5 text-green-500 dark:text-green-400" />
+    <Handshake className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
   ),
-  rejected: <BadgeX className="mr-1 size-5 text-red-500 dark:text-red-400" />,
+  rejected: (
+    <BadgeX className="size-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+  ),
 };
 
 export const STATUS_CARD_COLORS: Record<string, string> = {
-  total:
-    "bg-neutral-50 text-neutral-600 dark:text-neutral-400 dark:bg-neutral-800",
-  applied: "bg-sky-200 text-sky-500 dark:text-sky-400 dark:bg-sky-800",
+  total: "bg-card text-foreground border border-border/80",
+  "to apply":
+    "bg-indigo-500/10 text-indigo-700 border border-indigo-500/20 dark:bg-indigo-500/15 dark:text-indigo-300",
+  applied:
+    "bg-sky-500/10 text-sky-700 border border-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300",
   assessment:
-    "bg-yellow-200 text-yellow-500 dark:text-yellow-400 dark:bg-yellow-600",
+    "bg-amber-500/10 text-amber-700 border border-amber-500/20 dark:bg-amber-500/15 dark:text-amber-300",
   interview:
-    "bg-purple-200 text-purple-500 dark:text-purple-400 dark:bg-purple-800",
-  offer: "bg-green-200 text-green-500 dark:text-green-400 dark:bg-green-800",
-  rejected: "bg-red-200 text-red-500 dark:text-red-400 dark:bg-red-800",
+    "bg-purple-500/10 text-purple-700 border border-purple-500/20 dark:bg-purple-500/15 dark:text-purple-300",
+  offer:
+    "bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300",
+  rejected:
+    "bg-rose-500/10 text-rose-700 border border-rose-500/20 dark:bg-rose-500/15 dark:text-rose-300",
 };
 
 export const TOAST_BACKGROUND_COLORS: Record<string, string> = {
+  "to apply": "oklch(0.86 0.08 265)",
   applied: "oklch(0.83 0.10 230)",
   assessment: "oklch(0.91 0.17 98)",
   interview: "oklch(0.83 0.11 306)",
@@ -62,6 +78,7 @@ export const TOAST_BACKGROUND_COLORS: Record<string, string> = {
 };
 
 export const TOAST_TEXT_COLORS: Record<string, string> = {
+  "to apply": "oklch(0.45 0.18 265)",
   applied: "oklch(0.50 0.12 243)",
   assessment: "oklch(0.55 0.12 66)",
   interview: "oklch(0.50 0.24 302)",

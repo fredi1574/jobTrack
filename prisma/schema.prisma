@@ -28,7 +28,7 @@ model User {
 
 model Application {
   id                   String    @id @default(cuid())
-  User                 User      @relation(fields: [UserId], references: [id])
+  User                 User      @relation(fields: [UserId], references: [id], onDelete: Cascade)
   UserId               String
   company              String
   position             String
@@ -43,18 +43,23 @@ model Application {
   salary               Int?
   interviewDate        DateTime?
   pinned               Boolean   @default(false)
+
+  @@index([UserId])
+  @@index([UserId, appliedAt])
 }
 
 model Contact {
-  id        String  @id @default(cuid())
-  name      String
-  email     String?
-  phone     String?
-  notes     String?
-  company   String?
-  position  String?
-  User      User    @relation(fields: [userId], references: [id])
-  userId    String
+  id       String  @id @default(cuid())
+  name     String
+  email    String?
+  phone    String?
+  notes    String?
+  company  String?
+  position String?
+  User     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+
+  @@index([userId])
 }
 
 model Account {
@@ -71,15 +76,18 @@ model Account {
   id_token          String?
   session_state     String?
 
-  user User @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
   id           String   @id @default(cuid())
-  User         User?    @relation(fields: [userId], references: [id])
+  User         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId       String?
   sessionToken String   @unique
   expires      DateTime
+
+  @@index([userId])
 }

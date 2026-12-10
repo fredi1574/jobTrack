@@ -1,15 +1,13 @@
-import { PlusCircle } from "lucide-react";
-import { Button } from "../ui/button";
+"use client";
+import { Application } from "@prisma/client";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "../ui/dialog";
 import AddApplicationForm from "./AddApplicationForm";
-import { Application } from "@prisma/client";
 
 interface AddApplicationModalProps {
   isOpen: boolean;
@@ -23,16 +21,20 @@ export default function AddApplicationModal({
   initialData,
 }: AddApplicationModalProps) {
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-auto rounded-r-none md:max-w-3xl lg:max-w-4xl">
-        <DialogHeader className={undefined}>
-          <DialogTitle className={undefined}>Add new Application</DialogTitle>
-          <DialogDescription className={undefined}>
-            Fill in the details for the job application you are applying for
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl p-0 md:max-w-3xl lg:max-w-4xl">
+        <DialogHeader className="border-b px-6 py-4">
+          <DialogTitle>Add New Application</DialogTitle>
+          <DialogDescription>
+            Fill in the details for the job application you are tracking.
           </DialogDescription>
         </DialogHeader>
 
-        <AddApplicationForm onSuccess={onClose} initialData={initialData} />
+        <div className="flex-1 overflow-y-auto px-6 pb-6">
+          {isOpen && (
+            <AddApplicationForm onSuccess={onClose} initialData={initialData} />
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

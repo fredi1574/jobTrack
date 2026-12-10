@@ -1,104 +1,199 @@
 "use client";
-import { Coffee, DoorClosed, DoorOpen, Moon, Shield, Sun } from "lucide-react";
+import {
+  Coffee,
+  LogOut,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Shield,
+  Sun,
+} from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BrandLogo } from "./BrandLogo";
 import { SidebarNav } from "./SidebarNav";
 import { Button } from "./ui/button";
 
-const SignOutButton = () => {
-  const [hovered, setHovered] = useState(false);
-
-  const handleMouseEnter = () => {
-    setHovered(true);
-  };
-
-  const handleMouseLeave = () => {
-    setHovered(false);
-  };
-
-  return (
-    <Button
-      className="flex w-full items-center gap-2 rounded-md bg-red-400 px-3 py-2 text-sm font-medium hover:bg-red-500 dark:bg-red-500 dark:hover:bg-red-600"
-      onClick={() => signOut({ callbackUrl: "/" })}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      variant={undefined}
-      size={undefined}
-    >
-      {hovered ? <DoorOpen /> : <DoorClosed />}
-      Sign out
-    </Button>
-  );
-};
+function getInitials(name?: string | null, email?: string | null): string {
+  const source = name?.trim() || email?.split("@")[0] || "U";
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
 
 export default function Sidebar() {
+  const pathname = usePathname();
   const { data: session, status } = useSession();
   const { setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   const isDarkMode = mounted && resolvedTheme === "dark";
-
-  const renderThemeToggle = () => {
-    return (
-      <Button
-        onClick={() => setTheme(isDarkMode ? "light" : "dark")}
-        aria-label="Toggle theme"
-        className="hover:bg-accent justify-start border-none bg-transparent text-black dark:text-white"
-        variant={undefined}
-        size={undefined}
-      >
-        {isDarkMode ? (
-          <Moon className="size-4 fill-blue-200" />
-        ) : (
-          <Sun className="size-4 fill-yellow-500" />
-        )}
-        <span>Toggle theme</span>
-      </Button>
-    );
-  };
+  const displayName =
+    session?.user?.name || session?.user?.email?.split("@")[0] || "User";
+  const initials = getInitials(session?.user?.name, session?.user?.email);
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-64 flex-col border-r border-gray-200 bg-white p-4 md:flex dark:border-gray-800 dark:bg-neutral-900">
-      <div className="flex items-center gap-2">
-        <p className="w-full text-center text-2xl font-bold tracking-tight">
-          JobTrack
-        </p>
+    <aside
+      className={`bg-sidebar border-sidebar-border sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-200 md:flex ${
+        collapsed ? "w-[72px] px-2.5 py-4" : "w-64 p-4"
+      }`}
+    >
+      {/* Brand Header */}
+      <div
+        className={`flex items-center ${
+          collapsed ? "justify-center" : "justify-between"
+        }`}
+      >
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 overflow-hidden"
+          title="JobTrack"
+        >
+          <BrandLogo className="size-8" />
+          {!collapsed && (
+            <span className="truncate text-lg font-bold tracking-tight">
+              JobTrack
+            </span>
+          )}
+        </Link>
+        {!collapsed && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setCollapsed(true)}
+            aria-label="Collapse sidebar"
+            className="text-muted-foreground hover:text-foreground size-8"
+          >
+            <PanelLeftClose className="size-4" />
+          </Button>
+        )}
       </div>
-      <div className="mt-4">
+
+      {collapsed && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setCollapsed(false)}
+          aria-label="Expand sidebar"
+          className="text-muted-foreground hover:text-foreground mx-auto mt-2 size-8"
+        >
+          <PanelLeftOpen className="size-4" />
+        </Button>
+      )}
+
+      {/* User Profile Card */}
+      <div className="mt-5">
         {status === "loading" ? (
-          <div className="h-8 w-full animate-pulse rounded-md bg-gray-300 dark:bg-gray-700"></div>
+          <div className="bg-muted h-12 w-full animate-pulse rounded-lg" />
         ) : session?.user ? (
-          <p className="rounded-full bg-gray-300/50 px-4 py-2 text-sm font-medium text-gray-700 dark:bg-gray-700/50 dark:text-gray-300">
-            Hi, {session.user.name || session.user.email?.split("@")[0]}
-          </p>
+          <div
+            className={`bg-muted/60 border-border/60 flex items-center gap-3 rounded-lg border p-2 ${
+              collapsed ? "justify-center p-1.5" : ""
+            }`}
+            title={
+              collapsed
+                ? `${displayName} (${session.user.email ?? ""})`
+                : undefined
+            }
+          >
+            <div className="bg-primary/15 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold">
+              {initials}
+            </div>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm leading-tight font-medium">
+                  {displayName}
+                </p>
+                {session.user.email && (
+                  <p className="text-muted-foreground truncate text-xs">
+                    {session.user.email}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         ) : null}
       </div>
-      <div className="mt-8 flex-grow">
-        <SidebarNav />
+
+      {/* Primary Navigation */}
+      <div className="mt-6 flex-grow">
+        <SidebarNav collapsed={collapsed} />
       </div>
-      <div className="flex flex-col gap-2">
+
+      {/* General & Footer Actions */}
+      <div className="border-sidebar-border flex flex-col gap-1 border-t pt-3">
+        {!collapsed && (
+          <span className="text-muted-foreground mb-1 px-3 text-[11px] font-semibold tracking-wider uppercase">
+            General
+          </span>
+        )}
         <Link
           href="/support"
-          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-gray-200/70 dark:hover:bg-gray-800"
+          title={collapsed ? "Support" : undefined}
+          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            collapsed ? "justify-center px-2" : ""
+          } ${
+            pathname === "/support"
+              ? "bg-primary/12 text-primary font-semibold"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          }`}
         >
-          <Coffee className="size-4" />
-          Support
+          <Coffee className="size-4 shrink-0" />
+          {!collapsed && <span>Support</span>}
         </Link>
         <Link
           href="/privacy"
-          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium hover:bg-gray-200/70 dark:hover:bg-gray-800"
+          title={collapsed ? "Privacy" : undefined}
+          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            collapsed ? "justify-center px-2" : ""
+          } ${
+            pathname === "/privacy"
+              ? "bg-primary/12 text-primary font-semibold"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          }`}
         >
-          <Shield className="size-4" />
-          Privacy
+          <Shield className="size-4 shrink-0" />
+          {!collapsed && <span>Privacy</span>}
         </Link>
-        {renderThemeToggle()}
-        <SignOutButton />
+
+        <button
+          type="button"
+          onClick={() => setTheme(isDarkMode ? "light" : "dark")}
+          aria-label="Toggle theme"
+          title={collapsed ? "Toggle theme" : undefined}
+          className={`text-muted-foreground hover:bg-accent hover:text-foreground flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            collapsed ? "justify-center px-2" : ""
+          }`}
+        >
+          {isDarkMode ? (
+            <Sun className="size-4 shrink-0 text-amber-400" />
+          ) : (
+            <Moon className="size-4 shrink-0 text-indigo-500" />
+          )}
+          {!collapsed && <span>{isDarkMode ? "Light mode" : "Dark mode"}</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => signOut({ callbackUrl: "/" })}
+          title={collapsed ? "Sign out" : undefined}
+          className={`text-muted-foreground mt-1 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 ${
+            collapsed ? "justify-center px-2" : ""
+          }`}
+        >
+          <LogOut className="size-4 shrink-0" />
+          {!collapsed && <span>Sign out</span>}
+        </button>
       </div>
     </aside>
   );

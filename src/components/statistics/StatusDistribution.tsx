@@ -1,5 +1,6 @@
 "use client";
 import {
+  type ChartConfig,
   ChartContainer,
   ChartLegend,
   ChartLegendContent,
@@ -10,14 +11,11 @@ import { Application } from "@prisma/client";
 import { useMemo } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 
-type ChartConfig = {
-  [key: string]: {
-    label: string;
-    color?: string;
-  };
-};
-
 const chartConfig = {
+  "To Apply": {
+    label: "To Apply",
+    color: "hsl(var(--chart-to-apply))",
+  },
   Applied: {
     label: "Applied",
     color: "hsl(var(--chart-applied))",
@@ -40,6 +38,18 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
+const FALLBACK_COLOR = "hsl(215 16% 55%)";
+
+function getStatusColor(status: string): string {
+  const direct = chartConfig[status as keyof typeof chartConfig];
+  if (direct?.color) return direct.color;
+
+  const matchedKey = (
+    Object.keys(chartConfig) as (keyof typeof chartConfig)[]
+  ).find((key) => key.toLowerCase() === status.toLowerCase());
+  return matchedKey ? chartConfig[matchedKey].color : FALLBACK_COLOR;
+}
+
 export default function StatusDistribution({
   applications,
 }: {
@@ -48,54 +58,35 @@ export default function StatusDistribution({
   const pieData = useMemo(() => {
     const statusCounts = applications.reduce(
       (acc, application) => {
-        const status = application.status;
+        const status = application.status?.trim() || "Unknown";
         acc[status] = (acc[status] || 0) + 1;
         return acc;
       },
       {} as Record<string, number>,
     );
 
-    // Transform the grouped data into the format recharts expects.
     return Object.entries(statusCounts).map(([status, count]) => ({
-      status: status,
-      count: count,
+      status,
+      count,
     }));
   }, [applications]);
 
+  if (pieData.length === 0) {
+    return (
+      <p className="text-muted-foreground py-12 text-center text-sm">
+        No application data to display.
+      </p>
+    );
+  }
+
   return (
-    <ChartContainer
-      id="status-chart"
-      config={chartConfig}
-      className={undefined}
-    >
+    <ChartContainer id="status-chart" config={chartConfig}>
       <PieChart>
         <ChartTooltip
           cursor={false}
-          content={
-            <ChartTooltipContent
-              hideLabel
-              active={undefined}
-              payload={undefined}
-              className={undefined}
-              label={undefined}
-              labelFormatter={undefined}
-              labelClassName={undefined}
-              formatter={undefined}
-              color={undefined}
-              nameKey={undefined}
-              labelKey={undefined}
-            />
-          }
+          content={<ChartTooltipContent hideLabel />}
         />
-        <ChartLegend
-          content={
-            <ChartLegendContent
-              nameKey="status"
-              className={undefined}
-              payload={undefined}
-            />
-          }
-        />
+        <ChartLegend content={<ChartLegendContent nameKey="status" />} />
         <Pie
           data={pieData}
           nameKey="status"
@@ -107,7 +98,7 @@ export default function StatusDistribution({
           {pieData.map((entry) => (
             <Cell
               key={`cell-${entry.status}`}
-              fill={chartConfig[entry.status as keyof typeof chartConfig].color}
+              fill={getStatusColor(entry.status)}
             />
           ))}
         </Pie>

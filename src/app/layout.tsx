@@ -1,6 +1,7 @@
 import LayoutClient from "@/components/LayoutClient";
 import SessionWrapper from "@/components/SessionWrapper";
 import ThemeProvider from "@/components/ThemeProvider";
+import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import React from "react";
 import "./globals.css";
@@ -15,9 +16,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Job Application Tracker",
   description: "Track your job applications easily",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 interface RootLayoutProps {
@@ -27,8 +31,7 @@ interface RootLayoutProps {
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <link rel="icon" href="/favicon.svg" />
-      <body className={`${geistSans.variable} ${geistMono.variable} `}>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

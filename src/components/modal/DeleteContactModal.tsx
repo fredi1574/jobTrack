@@ -5,25 +5,26 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 
 interface DeleteContactModalProps {
   onDeleteContact: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  isPending?: boolean;
 }
 
 export default function DeleteContactModal({
   onDeleteContact,
   open,
   onOpenChange,
+  isPending = false,
 }: DeleteContactModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={undefined}>
-        <DialogHeader className={undefined}>
-          <DialogTitle className={undefined}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
             Are you sure you want to delete this contact?
           </DialogTitle>
         </DialogHeader>
@@ -31,18 +32,16 @@ export default function DeleteContactModal({
           <Button
             variant="ghost"
             onClick={() => onOpenChange(false)}
-            className={undefined}
-            size={undefined}
+            disabled={isPending}
           >
             Cancel
           </Button>
           <Button
             variant="destructive"
             onClick={onDeleteContact}
-            className={undefined}
-            size={undefined}
+            disabled={isPending}
           >
-            Delete
+            {isPending ? "Deleting..." : "Delete"}
           </Button>
         </div>
       </DialogContent>

@@ -1,10 +1,11 @@
 import { parseISO } from "date-fns";
 
-export const getDaysSince = (dateString: string | Date): number => {
-  const date =
-    typeof dateString === "string" ? parseISO(dateString) : dateString;
-  const today = new Date();
-  const diffTime = Math.abs(today.getTime() - date.getTime());
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return diffDays;
+export const getDaysSince = (dateInput: string | Date): number => {
+  const date = typeof dateInput === "string" ? parseISO(dateInput) : dateInput;
+  if (Number.isNaN(date.getTime())) return 0;
+
+  const diffMs = Date.now() - date.getTime();
+  if (diffMs <= 0) return 0;
+
+  return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 };

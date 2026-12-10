@@ -1,7 +1,7 @@
 "use client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Application as PrismaApplication } from "@prisma/client";
-import { motion } from "motion/react";
+import { Award, Percent, TrendingUp, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Label } from "../ui/label";
 import {
@@ -21,30 +21,28 @@ import StatusDistribution from "./StatusDistribution";
 
 export default function StatisticsClient({
   initialApplications,
-  applicationsBySource,
 }: {
   initialApplications: PrismaApplication[];
-  applicationsBySource: { source: string; count: number }[];
 }) {
-  // State for the filters
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRangeFilter, setDateRangeFilter] = useState("all");
 
-  // Get unique statuses for the filter dropdown
   const uniqueStatuses = useMemo(() => {
-    const statuses = new Set(initialApplications.map((app) => app.status));
+    const statuses = new Set(
+      initialApplications
+        .map((app) => app.status?.trim())
+        .filter((s): s is string => Boolean(s)),
+    );
     return ["all", ...Array.from(statuses)];
   }, [initialApplications]);
 
   const filteredApplications = useMemo(() => {
     let filtered = initialApplications;
 
-    // Filter by status
     if (statusFilter !== "all") {
       filtered = filtered.filter((app) => app.status === statusFilter);
     }
 
-    // Filter by date range
     if (dateRangeFilter !== "all") {
       const days = parseInt(dateRangeFilter, 10);
       const cutoffDate = new Date();
@@ -60,182 +58,242 @@ export default function StatisticsClient({
     return filtered;
   }, [initialApplications, statusFilter, dateRangeFilter]);
 
+  const applicationsBySource = useMemo(() => {
+    const sourceCounts: Record<string, number> = {};
+    for (const app of filteredApplications) {
+      const source = app.jobSource?.trim() || "Unknown";
+      sourceCounts[source] = (sourceCounts[source] || 0) + 1;
+    }
+    return Object.entries(sourceCounts)
+      .map(([source, count]) => ({ source, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [filteredApplications]);
+
+  const conversionMetrics = useMemo(() => {
+    const total = filteredApplications.length;
+    if (total === 0) {
+      return {
+        responseRate: "0%",
+        interviewRate: "0%",
+        offerRate: "0%",
+        avgSalary: "—",
+      };
+    }
+
+    const progressed = filteredApplications.filter(
+      (a) => a.status.toLowerCase() !== "applied",
+    ).length;
+    const interviewsOrOffers = filteredApplications.filter((a) => {
+      const s = a.status.toLowerCase();
+      return s === "interview" || s === "offer";
+    }).length;
+    const offers = filteredApplications.filter(
+      (a) => a.status.toLowerCase() === "offer",
+    ).length;
+
+    const salaries = filteredApplications
+      .map((a) => a.salary)
+      .filter((s): s is number => typeof s === "number" && s > 0);
+    const avgSalary =
+      salaries.length > 0
+        ? `₪${Math.round(
+            salaries.reduce((sum, v) => sum + v, 0) / salaries.length,
+          ).toLocaleString("en-IL")}`
+        : "—";
+
+    const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+
+    return {
+      responseRate: pct(progressed),
+      interviewRate: pct(interviewsOrOffers),
+      offerRate: pct(offers),
+      avgSalary,
+    };
+  }, [filteredApplications]);
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="mx-auto p-4 md:p-6 lg:p-10"
-    >
-      {/* --- Header and Filters --- */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="mb-6 flex flex-col items-start justify-between md:flex-row md:items-center"
-      >
-        <h1 className="mb-4 text-2xl font-bold md:mb-0">Statistics</h1>
-        <div className="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-center md:w-auto">
-          {/* Status Filter */}
+    <div className="container mx-auto max-w-7xl p-4 md:p-6 lg:p-8">
+      {/* Header and Filters */}
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+            Statistics
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Analyze your conversion funnel, activity trends, and top sources.
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col items-start gap-3 sm:flex-row sm:items-center md:w-auto">
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <Label htmlFor="status-filter" className={undefined}>
+            <Label htmlFor="status-filter" className="text-xs font-medium">
               Status
             </Label>
             <Select onValueChange={setStatusFilter} defaultValue="all">
-              <SelectTrigger className="w-full sm:w-32">
+              <SelectTrigger id="status-filter" className="w-full sm:w-36">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
-              <SelectContent className={undefined}>
+              <SelectContent>
                 {uniqueStatuses.map((status) => (
-                  <SelectItem key={status} value={status} className={undefined}>
+                  <SelectItem key={status} value={status}>
                     {status.charAt(0).toUpperCase() + status.slice(1)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
-          {/* Date Range Filter */}
-          <div className="flex w-full items-center gap-2">
-            <Label htmlFor="date-range-filter" className="w-24 md:w-auto">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <Label htmlFor="date-range-filter" className="text-xs font-medium">
               Date Range
             </Label>
             <Select onValueChange={setDateRangeFilter} defaultValue="all">
-              <SelectTrigger className="w-full sm:w-40">
+              <SelectTrigger id="date-range-filter" className="w-full sm:w-40">
                 <SelectValue placeholder="Date Range" />
               </SelectTrigger>
-              <SelectContent className={undefined}>
-                <SelectItem value="all" className={undefined}>
-                  All Time
-                </SelectItem>
-                <SelectItem value="7" className={undefined}>
-                  Last 7 Days
-                </SelectItem>
-                <SelectItem value="30" className={undefined}>
-                  Last 30 Days
-                </SelectItem>
-                <SelectItem value="90" className={undefined}>
-                  Last 90 Days
-                </SelectItem>
-                <SelectItem value="180" className={undefined}>
-                  Last 180 Days
-                </SelectItem>
-                <SelectItem value="365" className={undefined}>
-                  Last 365 Days
-                </SelectItem>
+              <SelectContent>
+                <SelectItem value="all">All Time</SelectItem>
+                <SelectItem value="7">Last 7 Days</SelectItem>
+                <SelectItem value="30">Last 30 Days</SelectItem>
+                <SelectItem value="90">Last 90 Days</SelectItem>
+                <SelectItem value="180">Last 180 Days</SelectItem>
+                <SelectItem value="365">Last 365 Days</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.2 }}
-        className="mb-6"
-      >
+      {/* Status Counts Row */}
+      <div className="mb-4">
         <ApplicationNumbers applications={filteredApplications} />
-      </motion.div>
+      </div>
 
+      {/* Conversion Funnel & Salary KPIs */}
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="gap-2 py-4">
+          <CardContent className="flex items-center justify-between px-4">
+            <div>
+              <p className="text-muted-foreground text-xs font-medium">
+                Response Rate
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {conversionMetrics.responseRate}
+              </p>
+            </div>
+            <div className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg">
+              <Percent className="size-4" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-2 py-4">
+          <CardContent className="flex items-center justify-between px-4">
+            <div>
+              <p className="text-muted-foreground text-xs font-medium">
+                Interview Rate
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {conversionMetrics.interviewRate}
+              </p>
+            </div>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-purple-500/12 text-purple-600 dark:text-purple-400">
+              <TrendingUp className="size-4" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-2 py-4">
+          <CardContent className="flex items-center justify-between px-4">
+            <div>
+              <p className="text-muted-foreground text-xs font-medium">
+                Offer Rate
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {conversionMetrics.offerRate}
+              </p>
+            </div>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <Award className="size-4" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-2 py-4">
+          <CardContent className="flex items-center justify-between px-4">
+            <div>
+              <p className="text-muted-foreground text-xs font-medium">
+                Average Salary
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {conversionMetrics.avgSalary}
+              </p>
+            </div>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
+              <Wallet className="size-4" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Primary Charts Row */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>Status Distribution</CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <StatusDistribution applications={filteredApplications} />
-            </CardContent>
-          </Card>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.4 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>Applications by Date</CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <ApplicationsByDate applications={filteredApplications} />
-            </CardContent>
-          </Card>
-        </motion.div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Status Distribution</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <StatusDistribution applications={filteredApplications} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Applications by Date</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ApplicationsByDate applications={filteredApplications} />
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-4">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.5 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>
-                Applications by Position
-              </CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <ApplicationsByPosition applications={filteredApplications} />
-            </CardContent>
-          </Card>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.6 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>
-                Applications by Company
-              </CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <ApplicationsByCompany applications={filteredApplications} />
-            </CardContent>
-          </Card>
-        </motion.div>
+      {/* Breakdown Charts — Spacious 2x2 Horizontal Bar Grid */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Top Positions</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ApplicationsByPosition applications={filteredApplications} />
+          </CardContent>
+        </Card>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.7 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>
-                Applications by Location
-              </CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <LocationDistribution applications={filteredApplications} />
-            </CardContent>
-          </Card>
-        </motion.div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Top Companies</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ApplicationsByCompany applications={filteredApplications} />
+          </CardContent>
+        </Card>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.8 }}
-        >
-          <Card className={undefined}>
-            <CardHeader className={undefined}>
-              <CardTitle className={undefined}>
-                Applications by Source
-              </CardTitle>
-            </CardHeader>
-            <CardContent className={undefined}>
-              <ApplicationsBySource data={applicationsBySource} />
-            </CardContent>
-          </Card>
-        </motion.div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Top Locations</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <LocationDistribution applications={filteredApplications} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Applications by Source</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ApplicationsBySource data={applicationsBySource} />
+          </CardContent>
+        </Card>
       </div>
-    </motion.div>
+    </div>
   );
 }

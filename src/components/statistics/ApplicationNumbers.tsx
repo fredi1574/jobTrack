@@ -15,7 +15,7 @@ export default function ApplicationNumbers({
   applications: Application[];
 }) {
   return (
-    <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
       {statusesToDisplay.map((status) => (
         <StatisticCard
           key={status}

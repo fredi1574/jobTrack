@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/tooltip";
 import { ClockAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
 
 interface NoResponseWarningTooltipProps {
   daysSinceLastStatusChange: number;
@@ -20,6 +22,25 @@ export default function NoResponseWarningTooltip({
   applicationId,
 }: NoResponseWarningTooltipProps) {
   const router = useRouter();
+  const [isResetting, setIsResetting] = useState(false);
+
+  const handleWaitMore = async (event: React.MouseEvent) => {
+    event.stopPropagation();
+    setIsResetting(true);
+    try {
+      const result = await resetLastStatusChangeDate(applicationId);
+      if (result.success) {
+        toast.success("Follow-up timer reset.");
+        router.refresh();
+      } else {
+        toast.error(result.error || "Failed to reset timer.");
+      }
+    } catch {
+      toast.error("Failed to reset timer.");
+    } finally {
+      setIsResetting(false);
+    }
+  };
 
   return (
     <TooltipProvider>
@@ -35,16 +56,13 @@ export default function NoResponseWarningTooltip({
         <TooltipContent color="red" className="flex flex-col gap-1">
           <p>{daysSinceLastStatusChange} days since last status change</p>
           <Button
-            onClick={(event: React.MouseEvent) => {
-              event.stopPropagation();
-              resetLastStatusChangeDate(applicationId);
-              router.refresh();
-            }}
+            onClick={handleWaitMore}
+            disabled={isResetting}
             variant="default"
             size="xs"
             className="p-1.5"
           >
-            Wait More
+            {isResetting ? "Resetting..." : "Wait More"}
           </Button>
         </TooltipContent>
       </Tooltip>

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ChartConfig,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -11,13 +12,6 @@ interface ApplicationsBySourceProps {
   data: { source: string; count: number }[];
 }
 
-type ChartConfig = {
-  [key: string]: {
-    label: string;
-    color: string;
-  };
-};
-
 const chartConfig = {
   count: {
     label: "Applications",
@@ -26,40 +20,38 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function ApplicationsBySource({ data }: ApplicationsBySourceProps) {
+  const topData = data.slice(0, 10);
+
+  if (topData.length === 0) {
+    return (
+      <p className="text-muted-foreground py-12 text-center text-sm">
+        No source data to display.
+      </p>
+    );
+  }
+
   return (
-    <ChartContainer config={chartConfig} id={undefined} className={undefined}>
+    <ChartContainer config={chartConfig} className="h-[280px] w-full">
       <BarChart
         accessibilityLayer
-        data={data}
-        margin={{ top: 0, right: 5, left: -20, bottom: 20 }}
+        data={topData}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
       >
-        <CartesianGrid vertical={false} />
-        <XAxis
+        <CartesianGrid horizontal={false} />
+        <XAxis type="number" allowDecimals={false} />
+        <YAxis
+          type="category"
           dataKey="source"
+          width={110}
           tickLine={false}
-          tickMargin={10}
           axisLine={false}
-          tickFormatter={(value) => value.slice(0, 12)}
-        />
-        <YAxis allowDecimals={false} />
-        <ChartTooltip
-          cursor={true}
-          content={
-            <ChartTooltipContent
-              active={undefined}
-              payload={undefined}
-              className={undefined}
-              label={undefined}
-              labelFormatter={undefined}
-              labelClassName={undefined}
-              formatter={undefined}
-              color={undefined}
-              nameKey={undefined}
-              labelKey={undefined}
-            />
+          tickFormatter={(v: string) =>
+            v.length > 15 ? `${v.slice(0, 14)}…` : v
           }
         />
-        <Bar dataKey="count" fill={chartConfig.count.color} radius={8} />
+        <ChartTooltip cursor={true} content={<ChartTooltipContent />} />
+        <Bar dataKey="count" fill={chartConfig.count.color} radius={[0, 6, 6, 0]} />
       </BarChart>
     </ChartContainer>
   );

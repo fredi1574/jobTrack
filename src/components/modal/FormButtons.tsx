@@ -15,16 +15,16 @@ export function SubmitButton({ text, pendingText, icon }: SubmitButtonProps) {
   const { pending } = useFormStatus();
   return (
     <Button
-      size="sm"
-      variant="outline"
+      size="default"
+      variant="default"
       type="submit"
       disabled={pending}
       aria-disabled={pending}
-      className="w-full bg-green-500 transition-colors hover:bg-green-600 dark:bg-green-700 dark:hover:bg-green-800"
+      className="w-full sm:w-auto"
     >
       {pending ? (
         <>
-          <Loader className="mr-2 h-4 w-4 animate-spin" />
+          <Loader className="h-4 w-4 animate-spin" />
           {pendingText}
         </>
       ) : (
@@ -41,10 +41,10 @@ export function CancelButton() {
   return (
     <DialogClose asChild>
       <Button
-        size="sm"
+        size="default"
         variant="outline"
         type="button"
-        className="w-full bg-red-500 hover:bg-red-600 dark:bg-red-700 dark:hover:bg-red-800"
+        className="w-full sm:w-auto"
       >
         Cancel
       </Button>

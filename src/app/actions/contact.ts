@@ -1,82 +1,113 @@
 "use server";
-import { authOptions } from "@/lib/auth";
+
+import { getServerAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { contactSchema } from "@/lib/validations";
 import { ContactForm } from "@/types/contact";
-import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
 
 export async function addContact(contact: ContactForm) {
-  const session = await getServerSession(authOptions);
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
 
-  if (!session) {
-    return { error: "Unauthorized" };
+  const parsed = contactSchema.safeParse(contact);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message || "Invalid contact details.",
+    };
   }
 
   try {
     const newContact = await prisma.contact.create({
       data: {
-        name: contact.name,
-        email: contact.email,
-        phone: contact.phone,
-        notes: contact.notes,
-        company: contact.company,
-        position: contact.position,
-        userId: session!.user!.id,
+        name: parsed.data.name,
+        email: parsed.data.email || null,
+        phone: parsed.data.phone || null,
+        notes: parsed.data.notes || null,
+        company: parsed.data.company || null,
+        position: parsed.data.position || null,
+        userId: session.user.id,
       },
     });
     revalidatePath("/contacts");
-    return { success: true, contact: newContact };
+    return { success: true as const, contact: newContact };
   } catch (error) {
-    return { error: "Failed to create contact" };
+    console.error("Failed to create contact:", error);
+    return { success: false as const, error: "Failed to create contact." };
   }
 }
 
 export async function updateContact(id: string, contact: ContactForm) {
-  const session = await getServerSession(authOptions);
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
 
-  if (!session) {
-    return { error: "Unauthorized" };
+  const parsed = contactSchema.safeParse(contact);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message || "Invalid contact details.",
+    };
   }
 
   try {
+    const existing = await prisma.contact.findFirst({
+      where: { id, userId: session.user.id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Contact not found or permission denied.",
+      };
+    }
+
     const updatedContact = await prisma.contact.update({
-      where: {
-        id,
-        userId: session!.user!.id,
-      },
+      where: { id: existing.id },
       data: {
-        name: contact.name,
-        email: contact.email,
-        phone: contact.phone,
-        notes: contact.notes,
-        company: contact.company,
-        position: contact.position,
+        name: parsed.data.name,
+        email: parsed.data.email || null,
+        phone: parsed.data.phone || null,
+        notes: parsed.data.notes || null,
+        company: parsed.data.company || null,
+        position: parsed.data.position || null,
       },
     });
     revalidatePath("/contacts");
-    return { success: true, contact: updatedContact };
+    return { success: true as const, contact: updatedContact };
   } catch (error) {
-    return { error: "Failed to update contact" };
+    console.error("Failed to update contact:", error);
+    return { success: false as const, error: "Failed to update contact." };
   }
 }
 
 export async function deleteContact(id: string) {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return { error: "Unauthorized" };
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
   }
 
   try {
-    await prisma.contact.delete({
-      where: {
-        id,
-        userId: session!.user!.id,
-      },
+    const result = await prisma.contact.deleteMany({
+      where: { id, userId: session.user.id },
     });
+
+    if (result.count === 0) {
+      return {
+        success: false as const,
+        error: "Contact not found or permission denied.",
+      };
+    }
+
     revalidatePath("/contacts");
-    return { success: true };
+    return { success: true as const };
   } catch (error) {
-    return { error: "Failed to delete contact" };
+    console.error("Failed to delete contact:", error);
+    return { success: false as const, error: "Failed to delete contact." };
   }
 }

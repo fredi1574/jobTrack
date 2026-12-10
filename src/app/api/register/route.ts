@@ -1,57 +1,49 @@
 import { prisma } from "@/lib/prisma";
+import { registerSchema } from "@/lib/validations";
 import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
-    const { name, email, password } = await req.json();
-    const lowerCaseEmail = email.toLowerCase().trim();
-
-    if (!lowerCaseEmail || !password) {
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
       return NextResponse.json(
-        { error: "Email and password are required" },
+        { error: "Invalid JSON request body." },
         { status: 400 },
       );
     }
 
-    // Basic email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(lowerCaseEmail)) {
+    const parsed = registerSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid email format" },
+        { error: parsed.error.issues[0]?.message || "Invalid input." },
         { status: 400 },
       );
     }
 
-    // Password strength validation
-    // At least 8 characters
-    const passwordRegex = /^.{8,}$/;
-    if (!passwordRegex.test(password)) {
-      return NextResponse.json(
-        {
-          error: "Password must be at least 8 characters long.",
-        },
-        { status: 400 },
-      );
-    }
+    const { name, email, password } = parsed.data;
 
     const existing = await prisma.user.findUnique({
-      where: { email: lowerCaseEmail },
+      where: { email },
+      select: { id: true },
     });
     if (existing) {
       return NextResponse.json(
-        { error: "User already exists" },
-        { status: 400 },
+        { error: "An account with this email already exists." },
+        { status: 409 },
       );
     }
 
-    const hashed = await hash(password, 10);
+    const hashed = await hash(password, 12);
     const user = await prisma.user.create({
       data: {
         name: name || null,
-        email: lowerCaseEmail,
+        email,
         password: hashed,
       },
+      select: { id: true },
     });
 
     return NextResponse.json(

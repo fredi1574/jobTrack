@@ -2,85 +2,56 @@
 import { toggleApplicationPin } from "@/app/actions/application";
 import { addInterviewToCalendar } from "@/lib/calendar";
 import { getDaysSince } from "@/lib/date.utils";
-import { getAccordionContentStyling } from "@/lib/utils";
+import { cn, getAccordionContentStyling } from "@/lib/utils";
 import { Application as PrismaApplication } from "@prisma/client";
-import { HandCoins, Pencil, Sparkles, Trash2 } from "lucide-react";
+import * as AccordionPrimitive from "@radix-ui/react-accordion";
+import { ChevronDown, Pencil, Pin, Trash2 } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useState } from "react";
 import { toast } from "sonner";
-import DeleteApplicationModal from "../modal/DeleteApplicationModal";
-import EditApplicationModal from "../modal/EditApplicationModal";
-import {
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "../ui/accordion";
+import { AccordionContent, AccordionItem } from "../ui/accordion";
 import ApplicationActions from "./ApplicationActions";
 import ApplicationDetails from "./ApplicationDetails";
-import DesktopLayout from "./layouts/DesktopLayout";
-import MobileLayout from "./layouts/MobileLayout";
+import ApplicationURL from "./ApplicationURL";
+import StatusDropdown from "./StatusDropdown";
+import InterviewTooltip from "./tooltips/InterviewTooltip";
+import NoResponseWarningTooltip from "./tooltips/NoResponseWarningTooltip";
+
+const SKIP_NO_RESPONSE_STATUSES = new Set(["to apply", "rejected", "offer"]);
 
 interface ApplicationAccordionItemProps {
   application: PrismaApplication;
+  onEdit: (application: PrismaApplication) => void;
+  onDelete: (application: PrismaApplication) => void;
+}
+
+function formatUtcDate(dateInput: Date | string): string {
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "N/A";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const year = d.getUTCFullYear();
+  return `${day}/${month}/${year}`;
 }
 
 export default function ApplicationAccordionItem({
   application,
+  onEdit,
+  onDelete,
 }: ApplicationAccordionItemProps) {
   const accordionContentStyling = getAccordionContentStyling(
     application.status,
   );
-
   const { data: session } = useSession();
-
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editingApplication, setEditingApplication] =
-    useState<PrismaApplication | null>(null);
-
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deletingApplication, setDeletingApplication] =
-    useState<PrismaApplication | null>(null);
-
-  const [showSalaryEstimation, setShowSalaryEstimation] = useState(false);
-  const [salaryEstimationData, setSalaryEstimationData] = useState<any>(null);
-  const [isLoadingSalaryEstimation, setIsLoadingSalaryEstimation] =
-    useState(false);
-  const [salaryEstimationError, setSalaryEstimationError] = useState<
-    string | null
-  >(null);
-
-  const handleEditClick = (app: PrismaApplication) => {
-    setEditingApplication(app);
-    setIsEditModalOpen(true);
-  };
-
-  const handleEditModalClose = () => {
-    setIsEditModalOpen(false);
-    setEditingApplication(null);
-  };
-
-  const handleDeleteClick = (app: PrismaApplication) => {
-    setDeletingApplication(app);
-    setIsDeleteModalOpen(true);
-  };
-
-  const handleDeleteModalClose = () => {
-    setIsDeleteModalOpen(false);
-    setDeletingApplication(null);
-  };
 
   const handlePinClick = async (event: React.MouseEvent) => {
     event.stopPropagation();
-    const result = await toggleApplicationPin(
-      application.id,
-      application.pinned,
-    );
+    const result = await toggleApplicationPin(application.id);
     if (result.success) {
       toast.success(
-        application.pinned ? "Application unpinned" : "Application pinned",
+        result.pinned ? "Application pinned" : "Application unpinned",
       );
     } else {
-      toast.error(result.error);
+      toast.error(result.error || "Failed to update pin.");
     }
   };
 
@@ -89,153 +60,138 @@ export default function ApplicationAccordionItem({
     addInterviewToCalendar(application, session);
   };
 
-  const handleSalaryEstimationClick = async () => {
-    setShowSalaryEstimation((prev) => !prev);
-    if (!showSalaryEstimation && !salaryEstimationData) {
-      setIsLoadingSalaryEstimation(true);
-      setSalaryEstimationError(null);
-      try {
-        const response = await fetch(
-          `/api/salary-estimation?position=${encodeURIComponent(application.position)}&location=${encodeURIComponent(application.location)}&company=${encodeURIComponent(application.company)}`,
-        );
-        if (!response.ok) {
-          throw new Error("Failed to fetch salary estimation");
-        }
-        const data = await response.json();
-        setSalaryEstimationData(data);
-      } catch (error: any) {
-        setSalaryEstimationError(error.message || "An unknown error occurred");
-        toast.error("Failed to fetch salary estimation.");
-      } finally {
-        setIsLoadingSalaryEstimation(false);
-      }
-    }
-  };
-
   const formattedDate = application.appliedAt
-    ? new Date(application.appliedAt).toLocaleDateString("en-IL")
+    ? formatUtcDate(application.appliedAt)
     : "N/A";
 
   const daysSinceLastStatusChange = application.lastStatusChangeDate
     ? getDaysSince(application.lastStatusChangeDate)
     : 0;
 
-  const showNoResponseWarning = daysSinceLastStatusChange > 7;
+  const skipNoResponse = SKIP_NO_RESPONSE_STATUSES.has(
+    application.status.toLowerCase(),
+  );
+  const showNoResponseWarning =
+    !skipNoResponse && daysSinceLastStatusChange > 7;
 
   return (
     <AccordionItem
       value={application.id}
-      className="bg-card transition-colors hover:bg-gray-100 dark:hover:bg-neutral-800"
+      className="bg-card hover:bg-muted/40 border-b-0 transition-colors"
     >
-      <AccordionTrigger className="group items-center gap-2 rounded-none px-3 py-4 hover:no-underline">
-        <MobileLayout
-          application={application}
-          handlePinClick={handlePinClick}
-          showNoResponseWarning={showNoResponseWarning}
-          daysSinceLastStatusChange={daysSinceLastStatusChange}
-        />
-        <DesktopLayout
-          application={application}
-          handlePinClick={handlePinClick}
-          showNoResponseWarning={showNoResponseWarning}
-          daysSinceLastStatusChange={daysSinceLastStatusChange}
-          formattedDate={formattedDate}
-        />
-        <div className="hidden shrink-0 items-center gap-3 pl-2 sm:flex">
+      <AccordionPrimitive.Header className="flex w-full items-center gap-2 px-3 py-3 sm:grid sm:grid-cols-[24px_minmax(0,1fr)_136px_52px_36px] sm:items-center sm:gap-3 sm:px-4">
+        {/* Column 1: Pin button (not nested inside AccordionTrigger) */}
+        <button
+          type="button"
+          onClick={handlePinClick}
+          aria-label={application.pinned ? "Unpin application" : "Pin application"}
+          className="text-muted-foreground hover:text-primary flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
+        >
+          <Pin
+            className={cn(
+              "size-4 transition-transform",
+              application.pinned && "text-primary fill-primary rotate-45",
+            )}
+          />
+        </button>
+
+        {/* Column 2: Expandable Row Summary Trigger */}
+        <AccordionPrimitive.Trigger className="group flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left text-sm outline-none sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_92px] sm:items-center sm:gap-3">
+          {/* Mobile stacked title */}
+          <div className="min-w-0 flex-1 sm:hidden">
+            <p className="truncate font-semibold" title={application.company}>
+              {application.company}
+            </p>
+            <p
+              className="text-muted-foreground truncate text-xs"
+              title={application.position}
+            >
+              {application.position}
+            </p>
+          </div>
+
+          {/* Desktop aligned columns */}
+          <span
+            className="hidden truncate font-semibold sm:block"
+            title={application.company}
+          >
+            {application.company}
+          </span>
+          <span
+            className="text-foreground/85 hidden truncate sm:block"
+            title={application.position}
+          >
+            {application.position}
+          </span>
+          <span
+            className="text-muted-foreground hidden truncate sm:block"
+            title={application.location}
+          >
+            {application.location}
+          </span>
+          <span className="text-muted-foreground hidden text-xs tabular-nums sm:block">
+            {formattedDate}
+          </span>
+        </AccordionPrimitive.Trigger>
+
+        {/* Column 3: Status Pill Dropdown */}
+        <div className="flex shrink-0 items-center justify-center">
+          <StatusDropdown application={application} />
+        </div>
+
+        {/* Column 4: Alert / URL Indicators */}
+        <div className="hidden items-center justify-center gap-1.5 sm:flex">
+          {application.status === "Interview" && application.interviewDate ? (
+            <InterviewTooltip interviewDate={application.interviewDate} />
+          ) : showNoResponseWarning ? (
+            <NoResponseWarningTooltip
+              daysSinceLastStatusChange={daysSinceLastStatusChange}
+              applicationId={application.id}
+            />
+          ) : null}
+          <ApplicationURL applicationUrl={application.url} />
+        </div>
+
+        {/* Column 5: Actions Menu (desktop) + Mobile chevron hint */}
+        <div className="flex shrink-0 items-center justify-end gap-1">
           <ApplicationActions
             application={application}
-            onEdit={handleEditClick}
+            onEdit={onEdit}
+            onDelete={onDelete}
             onAddToCalendar={handleAddToCalendar}
-            onSalaryEstimation={handleSalaryEstimationClick}
           />
+          <AccordionPrimitive.Trigger
+            aria-label="Toggle application details"
+            className="text-muted-foreground hover:bg-accent flex size-7 cursor-pointer items-center justify-center rounded-md transition-transform sm:hidden [&[data-state=open]>svg]:rotate-180"
+          >
+            <ChevronDown className="size-4 transition-transform duration-200" />
+          </AccordionPrimitive.Trigger>
         </div>
-      </AccordionTrigger>
+      </AccordionPrimitive.Header>
+
       <AccordionContent
-        className={`px-4 pt-2 pb-4 text-sm ${accordionContentStyling}`}
+        className={`border-border/60 border-t px-4 pt-3 pb-4 text-sm ${accordionContentStyling}`}
       >
         <ApplicationDetails application={application} />
-        {showSalaryEstimation && (
-          <div className="bg-card mt-4 rounded-md border p-4">
-            <div className="flex gap-2">
-              <HandCoins className="size-4" />
-              <h4 className="mb-2 font-semibold">Salary Estimation</h4>
-            </div>
-            {isLoadingSalaryEstimation && <p>Loading salary estimation...</p>}
-            {salaryEstimationError && (
-              <p className="text-red-500">Error: {salaryEstimationError}</p>
-            )}
-            {salaryEstimationData && (
-              <div>
-                <p>
-                  <strong>Position:</strong> {salaryEstimationData.position}
-                </p>
-                <p>
-                  <strong>Location:</strong> {salaryEstimationData.location}
-                </p>
-                <p>
-                  <strong>Company:</strong> {salaryEstimationData.company}
-                </p>
-                <p>
-                  <strong>Estimated Range:</strong>{" "}
-                  {salaryEstimationData.salaryRange}
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  {salaryEstimationData.message}
-                </p>
-                <p className="mt-2 text-xs text-neutral-500">
-                  Please note: This salary estimation is based on available data
-                  and may not be entirely accurate. It should be used as a
-                  general guide.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
         <div className="mt-4 flex justify-end gap-2 pt-2 md:hidden">
           <button
-            onClick={handleSalaryEstimationClick}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-yellow-50 px-3 py-1.5 text-xs font-medium text-yellow-600 transition-colors hover:bg-yellow-300 dark:bg-yellow-900/20 dark:text-yellow-400 dark:hover:bg-yellow-900/30"
-          >
-            <Sparkles className="size-3" />
-            AI Salary Estimation
-          </button>
-          {/* Temporarily disabled until verified */}
-          {/* {application.status === "Interview" && application.interviewDate && (
-            <button
-              onClick={handleAddToCalendar}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-green-50 px-3 py-1.5 text-xs font-medium text-green-600 transition-colors hover:bg-green-300 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30"
-            >
-              <CalendarPlus className="size-3" />
-              Calendar
-            </button>
-          )} */}
-          <button
-            onClick={() => handleEditClick(application)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-300 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/30"
+            type="button"
+            onClick={() => onEdit(application)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-blue-500/12 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-500/20 dark:text-blue-400"
           >
             <Pencil className="size-3" />
             Edit
           </button>
           <button
-            onClick={() => handleDeleteClick(application)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-300 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30"
+            type="button"
+            onClick={() => onDelete(application)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-rose-500/12 px-3 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/20 dark:text-rose-400"
           >
             <Trash2 className="size-3" />
             Delete
           </button>
         </div>
       </AccordionContent>
-      <EditApplicationModal
-        isOpen={isEditModalOpen}
-        onClose={handleEditModalClose}
-        applicationData={editingApplication}
-      />
-      <DeleteApplicationModal
-        isOpen={isDeleteModalOpen}
-        onClose={handleDeleteModalClose}
-        applicationId={deletingApplication?.id || ""}
-      />
-      <div className="h-px w-full bg-gradient-to-r from-transparent via-gray-300 to-transparent dark:via-gray-600" />
     </AccordionItem>
   );
 }

@@ -1,7 +1,10 @@
+import { BrandLogo } from "@/components/BrandLogo";
+import { Button } from "@/components/ui/button";
 import {
   BarChart,
   Calendar,
   CalendarCheck,
+  Columns3,
   ListChecks,
   PieChart,
   Route,
@@ -13,73 +16,211 @@ import AnimatedButtons from "./AnimatedButtons";
 import AnimatedGradient from "./AnimatedGradient";
 import AnimatedHeader from "./AnimatedHeader";
 
+const PREVIEW_ROWS = [
+  {
+    company: "Stripe",
+    role: "Senior Frontend Engineer",
+    location: "Remote",
+    date: "10/12/2026",
+    status: "Offer",
+    badge:
+      "bg-emerald-500/15 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
+  },
+  {
+    company: "Linear",
+    role: "Product Engineer",
+    location: "Tel-Aviv / Hybrid",
+    date: "08/12/2026",
+    status: "Interview",
+    badge:
+      "bg-purple-500/15 text-purple-700 ring-purple-500/25 dark:text-purple-300",
+  },
+  {
+    company: "Vercel",
+    role: "Full-Stack Developer",
+    location: "Remote",
+    date: "04/12/2026",
+    status: "Assessment",
+    badge:
+      "bg-amber-500/15 text-amber-700 ring-amber-500/25 dark:text-amber-300",
+  },
+  {
+    company: "Figma",
+    role: "Design Systems Engineer",
+    location: "London",
+    date: "01/12/2026",
+    status: "Applied",
+    badge: "bg-sky-500/15 text-sky-700 ring-sky-500/25 dark:text-sky-300",
+  },
+];
+
 export default function LandingPage() {
+  const year = new Date().getFullYear();
+
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-blue-200 to-indigo-300 dark:from-gray-900 dark:to-gray-950">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-indigo-50/70 to-blue-100/70 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/60">
       <AnimatedGradient />
 
-      <main className="flex flex-grow flex-col items-center justify-center">
-        <div className="relative z-10 mx-auto max-w-7xl text-center">
+      {/* Sticky Top Navbar */}
+      <header className="bg-background/75 border-border/60 sticky top-0 z-30 border-b backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+          <Link href="/" className="flex items-center gap-2.5">
+            <BrandLogo className="size-8" />
+            <span className="text-lg font-bold tracking-tight">JobTrack</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/login">Sign In</Link>
+            </Button>
+            <Button variant="default" size="sm" asChild>
+              <Link href="/register">Get Started</Link>
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-grow flex-col items-center px-4 pt-14 pb-20 sm:px-6 lg:px-8">
+        {/* Hero */}
+        <div className="mx-auto max-w-4xl text-center">
           <AnimatedHeader />
           <AnimatedButtons />
         </div>
 
-        <div className="my-16 text-center text-gray-800 dark:text-gray-200">
-          <h2 className="text-2xl font-bold">Why use JobTrack?</h2>
-          <div className="mt-4 flex flex-wrap justify-center gap-8">
+        {/* Product Dashboard Preview Mockup */}
+        <div className="border-border/80 bg-card/90 mt-14 w-full max-w-4xl overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl">
+          <div className="bg-muted/60 border-border/70 flex items-center justify-between border-b px-4 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-rose-400" />
+              <span className="size-2.5 rounded-full bg-amber-400" />
+              <span className="size-2.5 rounded-full bg-emerald-400" />
+            </div>
+            <span className="text-muted-foreground text-xs font-medium">
+              JobTrack — Applications Pipeline
+            </span>
+            <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px]">
+              <Columns3 className="size-3" /> Table & Board
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-6">
+            {/* Mini KPI row */}
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: "Total", value: "24" },
+                { label: "In Progress", value: "11" },
+                { label: "Interviews", value: "5" },
+                { label: "Offers", value: "2" },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="bg-background/80 border-border/70 rounded-lg border px-3 py-2.5"
+                >
+                  <p className="text-muted-foreground text-[11px] font-medium">
+                    {kpi.label}
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">
+                    {kpi.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Mini table rows */}
+            <div className="border-border/70 divide-border/60 divide-y overflow-hidden rounded-lg border">
+              {PREVIEW_ROWS.map((row) => (
+                <div
+                  key={row.company}
+                  className="bg-card grid grid-cols-[1.2fr_1.4fr_auto] items-center gap-3 px-3.5 py-2.5 text-xs sm:grid-cols-[1.1fr_1.5fr_1fr_90px_auto]"
+                >
+                  <span className="truncate font-semibold">{row.company}</span>
+                  <span className="text-muted-foreground truncate">
+                    {row.role}
+                  </span>
+                  <span className="text-muted-foreground hidden truncate sm:block">
+                    {row.location}
+                  </span>
+                  <span className="text-muted-foreground hidden tabular-nums sm:block">
+                    {row.date}
+                  </span>
+                  <span
+                    className={`inline-flex justify-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${row.badge}`}
+                  >
+                    {row.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Why Use JobTrack */}
+        <section className="mt-20 w-full text-center">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Why use JobTrack?
+          </h2>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-2xl text-sm">
+            Everything you need to stay organized from your first application to
+            your signed offer.
+          </p>
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
             <FeatureCard
               icon={Route}
-              title="Track everything"
-              description="Keep track of every job application, from the first contact to the final offer. Add notes, contacts, and salary information to have all the details in one place."
+              title="Track every stage"
+              description="Manage applications in a crisp table or drag-and-drop Kanban board with notes, resumes, contacts, and salary info."
             />
             <FeatureCard
               icon={Calendar}
-              title="Never miss a deadline"
-              description="Get timely reminders for your upcoming interviews and deadlines. Sync with your favorite calendar to stay organized and prepared."
+              title="Never miss a follow-up"
+              description="See upcoming interviews and automatic no-response reminders in your Schedule drawer so opportunities never slip away."
             />
             <FeatureCard
               icon={BarChart}
-              title="Visualize your progress"
-              description="Beautiful charts and statistics to visualize your job search journey. Understand your application trends and improve your strategy."
+              title="Understand your funnel"
+              description="Track response rates, interview conversion, average salary, and top sources with interactive charts."
             />
           </div>
-        </div>
+        </section>
 
-        <div className="my-16 text-center text-gray-800 dark:text-gray-200">
-          <h2 className="text-2xl font-bold">How it works</h2>
-          <div className="mt-4 flex flex-wrap justify-center gap-8">
+        {/* How it Works */}
+        <section className="mt-20 w-full text-center">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            How it works
+          </h2>
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <FeatureCard
               icon={Upload}
-              title="Import your applications"
-              description="Easily import your job applications from a CSV file or add them manually."
+              title="Import or add"
+              description="Import your existing spreadsheet from CSV or add new roles in seconds."
             />
             <FeatureCard
               icon={ListChecks}
-              title="Track your progress"
-              description="Update the status of your applications as you move through the hiring process."
+              title="Update your pipeline"
+              description="Move applications across statuses via dropdown or drag-and-drop board."
             />
             <FeatureCard
               icon={CalendarCheck}
-              title="Stay on top of your interviews"
-              description="Get reminders for your upcoming interviews and never miss an opportunity."
+              title="Stay on schedule"
+              description="Track interview times and follow up when companies go quiet."
             />
             <FeatureCard
               icon={PieChart}
-              title="Analyze your job search"
-              description="Use the statistics to understand your job search and make better decisions."
+              title="Optimize your search"
+              description="Spot which roles, companies, and sources convert best for you."
             />
           </div>
-        </div>
+        </section>
       </main>
 
-      <footer className="relative z-20 py-4 text-center text-sm text-gray-200 dark:text-gray-400">
-        <p>© 2025 JobTrack. All rights reserved.</p>
-        <Link
-          href="/privacy"
-          className="relative z-20 mt-2 block hover:underline"
-        >
-          Privacy Policy
-        </Link>
+      <footer className="border-border/60 relative z-20 border-t py-6 text-center text-sm text-slate-600 dark:text-slate-400">
+        <p>© {year} JobTrack. All rights reserved.</p>
+        <div className="mt-2 flex items-center justify-center gap-4">
+          <Link href="/privacy" className="hover:text-foreground hover:underline">
+            Privacy Policy
+          </Link>
+          <Link href="/support" className="hover:text-foreground hover:underline">
+            Support
+          </Link>
+        </div>
       </footer>
     </div>
   );
@@ -95,12 +236,14 @@ function FeatureCard({
   description: string;
 }) {
   return (
-    <div className="max-w-xs rounded-lg bg-white/30 p-6 shadow-lg backdrop-blur-lg transition-transform duration-300 hover:scale-105 dark:bg-gray-800/30">
-      <div className="flex justify-center">
-        <Icon className="h-10 w-10" />
+    <div className="bg-card/80 border-border/70 flex flex-col items-center rounded-xl border p-6 text-center shadow-xs backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <div className="bg-primary/10 text-primary flex size-11 items-center justify-center rounded-xl">
+        <Icon className="h-5 w-5" />
       </div>
-      <h3 className="mt-4 text-lg font-semibold">{title}</h3>
-      <p className="mt-2 text-sm">{description}</p>
+      <h3 className="mt-4 text-base font-semibold">{title}</h3>
+      <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+        {description}
+      </p>
     </div>
   );
 }

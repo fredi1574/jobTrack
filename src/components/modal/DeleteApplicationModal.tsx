@@ -1,3 +1,4 @@
+"use client";
 import { deleteApplication } from "@/app/actions/application";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,12 +28,17 @@ export default function DeleteApplicationModal({
   const router = useRouter();
 
   const handleDelete = async () => {
+    if (!applicationId) return;
     setIsDeleting(true);
     try {
-      await deleteApplication(applicationId);
-      toast.success("Application deleted successfully.");
-      onClose();
-      router.refresh();
+      const result = await deleteApplication(applicationId);
+      if (result.success) {
+        toast.success("Application deleted successfully.");
+        onClose();
+        router.refresh();
+      } else {
+        toast.error(result.error || "Failed to delete application.");
+      }
     } catch (error) {
       toast.error("Failed to delete application.");
       console.error("Failed to delete application:", error);
@@ -42,31 +48,23 @@ export default function DeleteApplicationModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader className={undefined}>
-          <DialogTitle className={undefined}>Confirm Deletion</DialogTitle>
-          <DialogDescription className={undefined}>
+        <DialogHeader>
+          <DialogTitle>Confirm Deletion</DialogTitle>
+          <DialogDescription>
             Are you sure you want to delete this application? This action cannot
             be undone.
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className={undefined}>
-          <Button
-            variant="outline"
-            onClick={onClose}
-            disabled={isDeleting}
-            className={undefined}
-            size={undefined}
-          >
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isDeleting}>
             Cancel
           </Button>
           <Button
             variant="destructive"
             onClick={handleDelete}
             disabled={isDeleting}
-            className={undefined}
-            size={undefined}
           >
             {isDeleting ? "Deleting..." : "Delete"}
           </Button>

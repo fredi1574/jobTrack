@@ -6,9 +6,7 @@ declare module "next-auth" {
     user?: {
       id: string;
     } & DefaultSession["user"];
-    accessToken?: string | null;
-    refreshToken?: string;
-    accessTokenExpires?: number | null;
+    error?: "RefreshAccessTokenError";
   }
 }
 
@@ -17,6 +15,8 @@ declare module "next-auth/jwt" {
     id?: string;
     accessToken?: string | null;
     refreshToken?: string;
+    /** Token expiration timestamp in milliseconds since Unix epoch */
     accessTokenExpires?: number | null;
+    error?: "RefreshAccessTokenError";
   }
 }

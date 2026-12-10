@@ -1,11 +1,12 @@
 "use client";
 import { Application as PrismaApplication } from "@prisma/client";
+import type { Session } from "next-auth";
 import { toast } from "sonner";
 import { getUserTimeZone } from "./time.utils";
 
 export const addInterviewToCalendar = async (
   application: PrismaApplication,
-  session: any,
+  session: Session | null,
 ) => {
   if (!session) {
     toast.error("You need to be logged in to add to calendar.");
@@ -17,8 +18,7 @@ export const addInterviewToCalendar = async (
     return;
   }
 
-  const interviewDate = new Date(application.interviewDate);
-  const startDate = interviewDate;
+  const startDate = new Date(application.interviewDate);
   const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
 
   try {
@@ -39,8 +39,19 @@ export const addInterviewToCalendar = async (
     if (response.ok) {
       toast.success("Interview added to Google Calendar!");
     } else {
-      const errorData = await response.json();
-      toast.error(errorData.message || "Failed to add to Google Calendar.");
+      const contentType = response.headers.get("content-type") ?? "";
+      let message = "Failed to add to Google Calendar.";
+      if (contentType.includes("application/json")) {
+        const errorData = (await response.json()) as {
+          message?: string;
+          error?: string;
+        };
+        message = errorData.message || errorData.error || message;
+      } else {
+        const text = await response.text();
+        if (text) message = text;
+      }
+      toast.error(message);
     }
   } catch (error) {
     console.error("Error adding to calendar:", error);

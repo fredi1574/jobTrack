@@ -1,3 +1,4 @@
+"use client";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -8,13 +9,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Contact } from "@prisma/client";
-import { Pencil, Trash } from "lucide-react";
-import Link from "next/link";
+import { Copy, Pencil, Trash } from "lucide-react";
+import { toast } from "sonner";
 
 interface ContactTableProps {
   contacts: Contact[];
   onEditContact: (contact: Contact) => void;
   onDeleteContact: (contact: Contact) => void;
+}
+
+async function copyToClipboard(text: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${label} copied to clipboard`);
+  } catch {
+    toast.error(`Failed to copy ${label.toLowerCase()}`);
+  }
 }
 
 export default function ContactTable({
@@ -23,67 +33,98 @@ export default function ContactTable({
   onDeleteContact,
 }: ContactTableProps) {
   return (
-    <Table className="bg-card w-full rounded-t-lg border">
-      <TableHeader className={undefined}>
-        <TableRow className={undefined}>
-          <TableHead className={undefined}>Name</TableHead>
-          <TableHead className={undefined}>Company</TableHead>
-          <TableHead className={undefined}>Position</TableHead>
-          <TableHead className={undefined}>Email</TableHead>
-          <TableHead className={undefined}>Phone</TableHead>
-          <TableHead className={undefined}>Notes</TableHead>
-          <TableHead className={undefined}></TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody className={undefined}>
-        {contacts.map((contact) => (
-          <TableRow
-            key={contact.id}
-            className="hover:bg-gray-50 dark:hover:bg-gray-800/50"
-          >
-            <TableCell className="break-words">{contact.name}</TableCell>
-            <TableCell className="break-words">{contact.company}</TableCell>
-            <TableCell className="break-words">{contact.position}</TableCell>
-            <TableCell className="break-words">
-              <Link
-                href={`mailto:${contact.email}`}
-                target="_blank"
-                className="text-blue-500 hover:underline"
-              >
-                {contact.email}
-              </Link>
-            </TableCell>
-            <TableCell className={undefined}>
-              <Link
-                href={`tel:${contact.phone}`}
-                target="_blank"
-                className="text-blue-500 hover:underline"
-              >
-                {contact.phone}
-              </Link>
-            </TableCell>
-            <TableCell className="break-words">{contact.notes}</TableCell>
-            <TableCell className="flex gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => onEditContact(contact)}
-                className={undefined}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => onDeleteContact(contact)}
-                className={undefined}
-              >
-                <Trash className="h-4 w-4" />
-              </Button>
-            </TableCell>
+    <div className="bg-card border-border overflow-hidden rounded-xl border shadow-xs">
+      <Table>
+        <TableHeader>
+          <TableRow className="bg-muted/50">
+            <TableHead>Name</TableHead>
+            <TableHead>Company</TableHead>
+            <TableHead>Position</TableHead>
+            <TableHead>Email</TableHead>
+            <TableHead>Phone</TableHead>
+            <TableHead>Notes</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {contacts.map((contact) => (
+            <TableRow key={contact.id}>
+              <TableCell className="font-medium">{contact.name}</TableCell>
+              <TableCell>{contact.company || "—"}</TableCell>
+              <TableCell>{contact.position || "—"}</TableCell>
+              <TableCell>
+                {contact.email ? (
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`mailto:${contact.email}`}
+                      className="text-primary hover:underline"
+                    >
+                      {contact.email}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(contact.email!, "Email")}
+                      aria-label="Copy email"
+                      className="text-muted-foreground hover:text-foreground cursor-pointer rounded p-0.5"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </TableCell>
+              <TableCell className="tabular-nums">
+                {contact.phone ? (
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`tel:${contact.phone}`}
+                      className="text-primary hover:underline"
+                    >
+                      {contact.phone}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(contact.phone!, "Phone")}
+                      aria-label="Copy phone"
+                      className="text-muted-foreground hover:text-foreground cursor-pointer rounded p-0.5"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </TableCell>
+              <TableCell className="max-w-[220px] truncate">
+                {contact.notes || "—"}
+              </TableCell>
+              <TableCell className="text-right">
+                <div className="flex justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`Edit ${contact.name}`}
+                    onClick={() => onEditContact(contact)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                    aria-label={`Delete ${contact.name}`}
+                    onClick={() => onDeleteContact(contact)}
+                  >
+                    <Trash className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }

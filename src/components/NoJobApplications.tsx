@@ -1,14 +1,46 @@
-import { FolderPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FolderPlus, SearchX } from "lucide-react";
 
-export default function NoJobApplications() {
+interface NoJobApplicationsProps {
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
+}
+
+export default function NoJobApplications({
+  hasActiveFilters = false,
+  onClearFilters,
+}: NoJobApplicationsProps) {
+  if (hasActiveFilters) {
+    return (
+      <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-12 text-center">
+        <SearchX className="text-muted-foreground mx-auto h-11 w-11" />
+        <h2 className="mt-3 text-lg font-semibold">
+          No matching applications
+        </h2>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Try adjusting your search query or clearing your active filters.
+        </p>
+        {onClearFilters && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClearFilters}
+            className="mt-4"
+          >
+            Clear Filters
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-secondary mt-6 rounded-lg border border-dashed border-gray-300 p-12 text-center dark:border-gray-700">
-      <FolderPlus className="mx-auto h-12 w-12 text-gray-400" />
-      <h2 className="mt-2 text-xl font-medium text-gray-700 dark:text-gray-300">
-        No applications yet!
-      </h2>
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Get started by adding your first job application.
+    <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-12 text-center">
+      <FolderPlus className="text-muted-foreground mx-auto h-11 w-11" />
+      <h2 className="mt-3 text-lg font-semibold">No applications yet</h2>
+      <p className="text-muted-foreground mt-1 text-sm">
+        Get started by clicking <strong>Add Application</strong> or importing a
+        CSV file above.
       </p>
     </div>
   );

@@ -1,43 +1,61 @@
-import { getServerAuthSession } from "@/lib/auth";
 import { google } from "googleapis";
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getToken } from "next-auth/jwt";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(req: Request) {
-  const session = await getServerAuthSession();
+export async function POST(req: NextRequest) {
+  const token = await getToken({
+    req,
+    secret: process.env.NEXTAUTH_SECRET,
+  });
 
-  if (!session || !session.user || !session.user.id || !session.accessToken) {
-    return new NextResponse("Unauthorized or missing access token", { status: 401 });
+  if (!token?.id || !token.accessToken) {
+    return NextResponse.json(
+      { message: "Unauthorized or missing Google Calendar access token." },
+      { status: 401 },
+    );
   }
 
-  const {
-    summary,
-    description,
-    startDateTime,
-    endDateTime,
-    timeZone,
-  } = await req.json();
+  let body: {
+    summary?: string;
+    description?: string;
+    startDateTime?: string;
+    endDateTime?: string;
+    timeZone?: string;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { message: "Invalid request payload." },
+      { status: 400 },
+    );
+  }
+
+  const { summary, description, startDateTime, endDateTime, timeZone } = body;
 
   if (!summary || !startDateTime || !endDateTime) {
-    return new NextResponse("Missing required event details", { status: 400 });
+    return NextResponse.json(
+      { message: "Missing required event details." },
+      { status: 400 },
+    );
   }
 
   try {
     const oauth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET
+      process.env.GOOGLE_CLIENT_SECRET,
     );
 
     oauth2Client.setCredentials({
-      access_token: session.accessToken as string,
-      refresh_token: session.refreshToken as string,
+      access_token: token.accessToken,
+      refresh_token: token.refreshToken,
     });
 
     const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
     const event = {
-      summary: summary,
-      description: description,
+      summary,
+      description,
       start: {
         dateTime: startDateTime,
         timeZone: timeZone || "UTC",
@@ -49,13 +67,16 @@ export async function POST(req: Request) {
     };
 
     const response = await calendar.events.insert({
-      calendarId: "primary", // 'primary' refers to the user's primary calendar
+      calendarId: "primary",
       requestBody: event,
     });
 
     return NextResponse.json(response.data);
   } catch (error) {
     console.error("Error creating calendar event:", error);
-    return new NextResponse("Failed to create calendar event", { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to create calendar event." },
+      { status: 500 },
+    );
   }
 }

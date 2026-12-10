@@ -5,7 +5,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +17,7 @@ interface EditContactModalProps {
   onEditContact: (id: string, contact: ContactForm) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  isPending?: boolean;
 }
 
 export default function EditContactModal({
@@ -25,6 +25,7 @@ export default function EditContactModal({
   onEditContact,
   open,
   onOpenChange,
+  isPending = false,
 }: EditContactModalProps) {
   const [name, setName] = useState(contact.name);
   const [email, setEmail] = useState(contact.email || "");
@@ -40,127 +41,101 @@ export default function EditContactModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={undefined}>
-        <DialogHeader className={undefined}>
-          <DialogTitle className={undefined}>Edit contact</DialogTitle>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit contact</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
-              htmlFor="name"
+              htmlFor="edit-contact-name"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              Name
+              Name *
             </label>
             <Input
-              id="name"
+              id="edit-contact-name"
               value={name}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setName(e.target.value)
-              }
+              onChange={(e) => setName(e.target.value)}
               placeholder="John Doe"
               required
-              className={undefined}
-              type={undefined}
             />
           </div>
           <div>
             <label
-              htmlFor="email"
+              htmlFor="edit-contact-email"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
               Email
             </label>
             <Input
-              id="email"
+              id="edit-contact-email"
               type="email"
               value={email}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setEmail(e.target.value)
-              }
+              onChange={(e) => setEmail(e.target.value)}
               placeholder="john.doe@example.com"
-              className={undefined}
             />
           </div>
           <div>
             <label
-              htmlFor="phone"
+              htmlFor="edit-contact-phone"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
               Phone
             </label>
             <Input
-              id="phone"
+              id="edit-contact-phone"
               value={phone}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setPhone(e.target.value)
-              }
+              onChange={(e) => setPhone(e.target.value)}
               placeholder="+972-50-1234567"
-              className={undefined}
-              type={undefined}
             />
           </div>
           <div>
             <label
-              htmlFor="company"
+              htmlFor="edit-contact-company"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
               Company
             </label>
             <Input
-              id="company"
+              id="edit-contact-company"
               value={company}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setCompany(e.target.value)
-              }
+              onChange={(e) => setCompany(e.target.value)}
               placeholder="Google"
-              className={undefined}
-              type={undefined}
             />
           </div>
           <div>
             <label
-              htmlFor="position"
+              htmlFor="edit-contact-position"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
               Position
             </label>
             <Input
-              id="position"
+              id="edit-contact-position"
               value={position}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setPosition(e.target.value)
-              }
+              onChange={(e) => setPosition(e.target.value)}
               placeholder="Software Engineer"
-              className={undefined}
-              type={undefined}
             />
           </div>
           <div>
             <label
-              htmlFor="notes"
+              htmlFor="edit-contact-notes"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
               Notes
             </label>
             <Textarea
-              id="notes"
+              id="edit-contact-notes"
               value={notes}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                setNotes(e.target.value)
-              }
+              onChange={(e) => setNotes(e.target.value)}
               placeholder="Notes about the contact"
-              className="resize-y break-all"
+              className="resize-y break-words"
               rows={4}
             />
           </div>
-          <Button
-            type="submit"
-            className={undefined}
-            variant={undefined}
-            size={undefined}
-          >
-            Save Changes
+          <Button type="submit" disabled={isPending}>
+            {isPending ? "Saving..." : "Save Changes"}
           </Button>
         </form>
       </DialogContent>

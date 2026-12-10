@@ -1,22 +1,67 @@
+"use client";
 import { formatDate } from "@/lib/time.utils";
 import { Download } from "lucide-react";
-import { CSVLink } from "react-csv";
+import { toast } from "sonner";
 import { Button } from "./ui/button";
 
+type CsvRow = Record<string, string | number | boolean | null | undefined>;
+
 interface ExportCSVButtonProps {
-  data: any[];
+  data: CsvRow[];
+}
+
+function escapeCsvCell(
+  value: string | number | boolean | null | undefined,
+): string {
+  if (value === null || value === undefined) return "";
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function buildCsvContent(rows: CsvRow[]): string {
+  if (rows.length === 0) return "";
+  const headers = Object.keys(rows[0]);
+  const headerLine = headers.map(escapeCsvCell).join(",");
+  const dataLines = rows.map((row) =>
+    headers.map((header) => escapeCsvCell(row[header])).join(","),
+  );
+  // Prepend UTF-8 BOM so Excel opens Unicode/Hebrew characters cleanly
+  return `\uFEFF${[headerLine, ...dataLines].join("\r\n")}`;
 }
 
 export default function ExportCSVButton({ data }: ExportCSVButtonProps) {
+  const handleExport = () => {
+    if (data.length === 0) {
+      toast.info("No applications to export.");
+      return;
+    }
+
+    const csv = buildCsvContent(data);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const filename = `job-applications-${formatDate(new Date(), "yyyy-MM-dd")}.csv`;
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <Button variant="default" asChild className={undefined} size={undefined}>
-      <CSVLink
-        data={data}
-        filename={`job-applications - ${formatDate(new Date())}.csv`}
-      >
-        <Download className="h-4 w-4" />
-        Export
-      </CSVLink>
+    <Button
+      type="button"
+      variant="default"
+      onClick={handleExport}
+      disabled={data.length === 0}
+    >
+      <Download className="h-4 w-4" />
+      Export
     </Button>
   );
 }

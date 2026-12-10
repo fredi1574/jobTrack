@@ -10,10 +10,19 @@ import AddContactModal from "@/components/modal/AddContactModal";
 import DeleteContactModal from "@/components/modal/DeleteContactModal";
 import EditContactModal from "@/components/modal/EditContactModal";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ContactForm } from "@/types/contact";
 import { Contact } from "@prisma/client";
-import { List, Table, UserPlus } from "lucide-react";
-import { useState, useTransition } from "react";
+import { List, Search, SearchX, Table, UserPlus, X } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 export default function Contacts({
   initialContacts,
@@ -22,23 +31,60 @@ export default function Contacts({
 }) {
   const [isPending, startTransition] = useTransition();
   const [contacts, setContacts] = useState(initialContacts);
-  const [view, setView] = useState("card");
+  const [view, setView] = useState<"card" | "table">("card");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
 
-  const handleAddContact = async (contact: ContactForm) => {
-    startTransition(async () => {
-      const result = await addContact(contact);
-      if (result.success && result.contact) {
-        setContacts((prevContacts) => [...prevContacts, result.contact!]);
-        setIsAddModalOpen(false);
-      }
+  const companies = useMemo(() => {
+    const unique = new Set<string>();
+    for (const c of contacts) {
+      const trimmed = c.company?.trim();
+      if (trimmed) unique.add(trimmed);
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [contacts]);
+
+  const filteredContacts = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return contacts.filter((c) => {
+      const matchesCompany = companyFilter
+        ? c.company?.trim() === companyFilter
+        : true;
+      const matchesSearch = query
+        ? c.name.toLowerCase().includes(query) ||
+          (c.company && c.company.toLowerCase().includes(query)) ||
+          (c.position && c.position.toLowerCase().includes(query)) ||
+          (c.email && c.email.toLowerCase().includes(query)) ||
+          (c.notes && c.notes.toLowerCase().includes(query))
+        : true;
+      return matchesCompany && matchesSearch;
+    });
+  }, [contacts, searchTerm, companyFilter]);
+
+  const hasFilters = Boolean(searchTerm.trim() || companyFilter);
+
+  const handleAddContact = (contact: ContactForm): Promise<boolean> => {
+    return new Promise((resolve) => {
+      startTransition(async () => {
+        const result = await addContact(contact);
+        if (result.success && result.contact) {
+          setContacts((prevContacts) => [...prevContacts, result.contact!]);
+          setIsAddModalOpen(false);
+          toast.success("Contact added.");
+          resolve(true);
+        } else {
+          toast.error(result.error || "Failed to add contact.");
+          resolve(false);
+        }
+      });
     });
   };
 
-  const handleEditContact = async (id: string, contact: ContactForm) => {
+  const handleEditContact = (id: string, contact: ContactForm) => {
     startTransition(async () => {
       const result = await updateContact(id, contact);
       if (result.success && result.contact) {
@@ -47,17 +93,23 @@ export default function Contacts({
         );
         setIsEditModalOpen(false);
         setSelectedContact(null);
+        toast.success("Contact updated.");
+      } else {
+        toast.error(result.error || "Failed to update contact.");
       }
     });
   };
 
-  const handleDeleteContact = async (id: string) => {
+  const handleDeleteContact = (id: string) => {
     startTransition(async () => {
       const result = await deleteContact(id);
       if (result.success) {
         setContacts((prevContacts) => prevContacts.filter((c) => c.id !== id));
         setIsDeleteModalOpen(false);
         setSelectedContact(null);
+        toast.success("Contact deleted.");
+      } else {
+        toast.error(result.error || "Failed to delete contact.");
       }
     });
   };
@@ -73,52 +125,161 @@ export default function Contacts({
   };
 
   return (
-    <div className="min-h-screen p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Contacts</h1>
+    <div className="container mx-auto min-h-screen max-w-7xl p-4 md:p-6 lg:p-8">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+            Contacts
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Keep track of recruiters, hiring managers, and referrals.
+          </p>
+        </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant={view === "card" ? "secondary" : "outline"}
-            size="icon"
-            onClick={() => setView("card")}
-            className={undefined}
-          >
-            <List className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={view === "table" ? "secondary" : "outline"}
-            size="icon"
-            onClick={() => setView("table")}
-            className={undefined}
-          >
-            <Table className="h-4 w-4" />
-          </Button>
+          <div className="bg-muted/70 border-border inline-flex items-center rounded-lg border p-0.5">
+            <Button
+              variant={view === "card" ? "default" : "ghost"}
+              size="sm"
+              aria-label="Card view"
+              onClick={() => setView("card")}
+              className="h-8 px-2.5"
+            >
+              <List className="h-4 w-4" />
+            </Button>
+            <Button
+              variant={view === "table" ? "default" : "ghost"}
+              size="sm"
+              aria-label="Table view"
+              onClick={() => setView("table")}
+              className="h-8 px-2.5"
+            >
+              <Table className="h-4 w-4" />
+            </Button>
+          </div>
           <AddContactModal
             onAddContact={handleAddContact}
             open={isAddModalOpen}
             onOpenChange={setIsAddModalOpen}
+            isPending={isPending}
           >
-            <Button
-              onClick={() => setIsAddModalOpen(true)}
-              className={undefined}
-              variant={undefined}
-              size={undefined}
-            >
-              <UserPlus className="mr-2 h-4 w-4" />
+            <Button onClick={() => setIsAddModalOpen(true)}>
+              <UserPlus className="h-4 w-4" />
               Add Contact
             </Button>
           </AddContactModal>
         </div>
       </div>
-      {view === "card" ? (
+
+      {/* Search & Company Filter */}
+      {contacts.length > 0 && (
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-muted-foreground text-xs font-medium tabular-nums">
+            Showing{" "}
+            <span className="text-foreground font-semibold">
+              {filteredContacts.length}
+            </span>{" "}
+            of{" "}
+            <span className="text-foreground font-semibold">
+              {contacts.length}
+            </span>{" "}
+            {contacts.length === 1 ? "contact" : "contacts"}
+          </p>
+
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-64">
+              <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                type="text"
+                placeholder="Search contacts..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 pr-8"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchTerm("")}
+                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            {companies.length > 0 && (
+              <Select
+                value={companyFilter || "all"}
+                onValueChange={(v) => setCompanyFilter(v === "all" ? "" : v)}
+              >
+                <SelectTrigger className="w-full sm:w-[170px]">
+                  <SelectValue placeholder="All Companies" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Companies</SelectItem>
+                  {companies.map((company) => (
+                    <SelectItem key={company} value={company}>
+                      {company}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearchTerm("");
+                  setCompanyFilter("");
+                }}
+              >
+                <X className="size-3.5" />
+                Reset
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {contacts.length === 0 ? (
+        <div className="bg-card border-border/80 mt-6 rounded-xl border border-dashed p-12 text-center">
+          <UserPlus className="text-muted-foreground mx-auto h-11 w-11" />
+          <h2 className="mt-3 text-lg font-semibold">No contacts yet</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Save recruiters, hiring managers, and referrals to keep your network
+            organized.
+          </p>
+        </div>
+      ) : filteredContacts.length === 0 ? (
+        <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-12 text-center">
+          <SearchX className="text-muted-foreground mx-auto h-11 w-11" />
+          <h2 className="mt-3 text-lg font-semibold">No matching contacts</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Try a different search term or clear the company filter.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => {
+              setSearchTerm("");
+              setCompanyFilter("");
+            }}
+          >
+            Clear Filters
+          </Button>
+        </div>
+      ) : view === "card" ? (
         <ContactList
-          contacts={contacts}
+          contacts={filteredContacts}
           onEditContact={openEditModal}
           onDeleteContact={openDeleteModal}
         />
       ) : (
         <ContactTable
-          contacts={contacts}
+          contacts={filteredContacts}
           onEditContact={openEditModal}
           onDeleteContact={openDeleteModal}
         />
@@ -126,19 +287,28 @@ export default function Contacts({
 
       {selectedContact && (
         <EditContactModal
+          key={selectedContact.id}
           contact={selectedContact}
           onEditContact={handleEditContact}
           open={isEditModalOpen}
-          onOpenChange={setIsEditModalOpen}
-        ></EditContactModal>
+          onOpenChange={(open) => {
+            setIsEditModalOpen(open);
+            if (!open) setSelectedContact(null);
+          }}
+          isPending={isPending}
+        />
       )}
 
       {selectedContact && (
         <DeleteContactModal
           onDeleteContact={() => handleDeleteContact(selectedContact.id)}
           open={isDeleteModalOpen}
-          onOpenChange={setIsDeleteModalOpen}
-        ></DeleteContactModal>
+          onOpenChange={(open) => {
+            setIsDeleteModalOpen(open);
+            if (!open) setSelectedContact(null);
+          }}
+          isPending={isPending}
+        />
       )}
     </div>
   );

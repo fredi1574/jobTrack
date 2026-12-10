@@ -5,7 +5,9 @@ export const SortDirection = {
   DESC: "desc",
 } as const;
 
-type SortDirectionType = typeof SortDirection.ASC | typeof SortDirection.DESC;
+export type SortDirectionType =
+  | typeof SortDirection.ASC
+  | typeof SortDirection.DESC;
 
 interface UseSortableDataReturn<T> {
   sortedData: T[];
@@ -14,19 +16,21 @@ interface UseSortableDataReturn<T> {
   handleSort: (columnKey: keyof T) => void;
 }
 
-function isValidDateValue(value: unknown): value is Date | string | number {
+const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
+
+function toDateTimestamp(value: unknown): number | null {
   if (value instanceof Date) {
-    return !isNaN(value.getTime());
+    const ms = value.getTime();
+    return Number.isNaN(ms) ? null : ms;
   }
-  if (typeof value === "string" || typeof value === "number") {
-    if (typeof value === "string" && value.trim() === "") return false;
-    const date = new Date(value);
-    return !isNaN(date.getTime());
+  if (typeof value === "string" && ISO_DATE_PREFIX.test(value.trim())) {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? null : ms;
   }
-  return false;
+  return null;
 }
 
-export function useSortableData<T extends Record<string, any>>(
+export function useSortableData<T extends object>(
   initialData: T[] = [],
   defaultSortColumn: keyof T | null = null,
   defaultSortDirection: SortDirectionType = SortDirection.ASC,
@@ -47,22 +51,23 @@ export function useSortableData<T extends Record<string, any>>(
     sortable.sort((a: T, b: T) => {
       const valA = a[sortColumn];
       const valB = b[sortColumn];
+
+      const isANullish = valA === null || valA === undefined;
+      const isBNullish = valB === null || valB === undefined;
+      if (isANullish && isBNullish) return 0;
+      if (isANullish) return sortDirection === SortDirection.ASC ? -1 : 1;
+      if (isBNullish) return sortDirection === SortDirection.ASC ? 1 : -1;
+
       let comparison = 0;
+      const dateA = toDateTimestamp(valA);
+      const dateB = toDateTimestamp(valB);
 
-      if (valA === null || valA === undefined)
-        return sortDirection === SortDirection.ASC ? -1 : 1;
-      if (valB === null || valB === undefined)
-        return sortDirection === SortDirection.ASC ? 1 : -1;
-
-      const isADate = isValidDateValue(valA);
-      const isBDate = isValidDateValue(valB);
-
-      if (isADate && isBDate) {
-        const dateA = new Date(valA);
-        const dateB = new Date(valB);
-        comparison = dateA.getTime() - dateB.getTime();
+      if (dateA !== null && dateB !== null) {
+        comparison = dateA - dateB;
       } else if (typeof valA === "number" && typeof valB === "number") {
         comparison = valA - valB;
+      } else if (typeof valA === "boolean" && typeof valB === "boolean") {
+        comparison = Number(valA) - Number(valB);
       } else {
         const stringA = String(valA).toLowerCase();
         const stringB = String(valB).toLowerCase();
@@ -76,21 +81,16 @@ export function useSortableData<T extends Record<string, any>>(
 
   const handleSort = useCallback(
     (column: keyof T) => {
-      let nextDirection: SortDirectionType;
-
       if (sortColumn === column) {
-        nextDirection =
-          sortDirection === SortDirection.ASC
-            ? SortDirection.DESC
-            : SortDirection.ASC;
+        setSortDirection((prev) =>
+          prev === SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC,
+        );
       } else {
-        nextDirection = SortDirection.ASC;
+        setSortColumn(column);
+        setSortDirection(SortDirection.ASC);
       }
-
-      setSortColumn(column);
-      setSortDirection(nextDirection);
     },
-    [sortColumn, sortDirection],
+    [sortColumn],
   );
 
   return { sortedData, sortColumn, sortDirection, handleSort };

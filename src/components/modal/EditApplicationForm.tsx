@@ -5,10 +5,12 @@ import { Application as PrismaApplication } from "@prisma/client";
 import {
   BadgeCheck,
   BadgeX,
+  Bookmark,
   Briefcase,
   Calendar,
   ClipboardList,
   FileText,
+  Globe,
   Handshake,
   LinkIcon,
   MailCheck,
@@ -45,6 +47,18 @@ interface EditApplicationFormProps {
   onClose?: () => void;
 }
 
+function toLocalDateTimeInput(dateValue: Date | string | null): string {
+  if (!dateValue) return "";
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return "";
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const hours = String(d.getHours()).padStart(2, "0");
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
 export default function EditApplicationForm({
   applicationData,
   onClose,
@@ -57,52 +71,26 @@ export default function EditApplicationForm({
   const [selectedStatus, setSelectedStatus] = useState<string>(
     applicationData.status,
   );
-  const [interviewDate, setInterviewDate] = useState<string>("");
+  const [interviewDate, setInterviewDate] = useState<string>(() =>
+    toLocalDateTimeInput(applicationData.interviewDate),
+  );
 
   useEffect(() => {
-    if (applicationData.interviewDate) {
-      const d = new Date(applicationData.interviewDate);
-      const year = d.getFullYear();
-      const month = (d.getMonth() + 1).toString().padStart(2, "0");
-      const day = d.getDate().toString().padStart(2, "0");
-      const hours = d.getHours().toString().padStart(2, "0");
-      const minutes = d.getMinutes().toString().padStart(2, "0");
-      setInterviewDate(`${year}-${month}-${day}T${hours}:${minutes}`);
-    }
+    setSelectedStatus(applicationData.status);
+    setInterviewDate(toLocalDateTimeInput(applicationData.interviewDate));
+  }, [applicationData.id, applicationData.status, applicationData.interviewDate]);
 
+  useEffect(() => {
     if (state?.success) {
-      if (onClose) {
-        onClose();
-      }
+      onClose?.();
       router.refresh();
       toast.info("Application updated successfully!", {
         icon: <span>✏️</span>,
       });
-    }
-    if (state?.error && !state.fieldErrors) {
+    } else if (state?.error && !state.fieldErrors) {
       toast.error(state.error);
     }
-  }, [
-    state?.success,
-    state?.error,
-    state?.fieldErrors,
-    router,
-    onClose,
-    applicationData.interviewDate,
-  ]);
-
-  if (!applicationData) {
-    return (
-      <div className="rounded-md bg-red-50 p-4 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-        <p className="font-medium">
-          Error: No application data provided for editing.
-        </p>
-        <p className="mt-1">
-          Please try again or contact support if the problem persists.
-        </p>
-      </div>
-    );
-  }
+  }, [state, router, onClose]);
 
   return (
     <form action={formAction} className="space-y-6 pt-4">
@@ -201,6 +189,7 @@ export default function EditApplicationForm({
             type="date"
             id="appliedAt"
             name="appliedAt"
+            required
             defaultValue={
               applicationData.appliedAt
                 ? new Date(applicationData.appliedAt)
@@ -216,9 +205,7 @@ export default function EditApplicationForm({
           id="jobSource"
           name="jobSource"
           label="Job Source"
-          icon={
-            <LinkIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />
-          }
+          icon={<Globe className="h-4 w-4 text-gray-500 dark:text-gray-400" />}
           errorMessage={state?.fieldErrors?.jobSource?.join(", ")}
         >
           <Input
@@ -235,7 +222,7 @@ export default function EditApplicationForm({
           id="salary"
           name="salary"
           label="Salary (NIS)"
-          icon={<span className="text-gray-500 dark:text-gray-400">$</span>}
+          icon={<span className="text-gray-500 dark:text-gray-400">₪</span>}
           errorMessage={state?.fieldErrors?.salary?.join(", ")}
         >
           <Input
@@ -244,7 +231,7 @@ export default function EditApplicationForm({
             name="salary"
             min="1"
             defaultValue={applicationData.salary ?? ""}
-            placeholder="e.g. 20,000"
+            placeholder="e.g. 20000"
             className="border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
           />
         </FormField>
@@ -273,16 +260,23 @@ export default function EditApplicationForm({
           <Select
             name="status"
             required
-            defaultValue={applicationData.status}
+            value={selectedStatus}
             onValueChange={setSelectedStatus}
           >
             <SelectTrigger
               id="status"
-              className="border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
+              className="w-full border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
             >
               <SelectValue placeholder="Select status" />
             </SelectTrigger>
-            <SelectContent className="">
+            <SelectContent>
+              <SelectItem
+                className="flex items-center gap-2"
+                value="To Apply"
+              >
+                <Bookmark className="size-4" />
+                To Apply
+              </SelectItem>
               <SelectItem className="flex items-center gap-2" value="Applied">
                 <MailCheck className="size-4" />
                 Applied
@@ -325,9 +319,7 @@ export default function EditApplicationForm({
               id="interviewDate"
               name="interviewDate"
               value={interviewDate}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setInterviewDate(e.target.value)
-              }
+              onChange={(e) => setInterviewDate(e.target.value)}
               className="border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
             />
           </FormField>
@@ -348,18 +340,18 @@ export default function EditApplicationForm({
             name="notes"
             rows={4}
             defaultValue={applicationData.notes ?? ""}
-            className="resize-none border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
+            className="resize-y border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
           />
         </FormField>
       </div>
 
-      <div className="flex flex-col gap-4 pt-4">
+      <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+        <CancelButton />
         <SubmitButton
           text="Save Changes"
           pendingText="Updating..."
           icon={<Save className="h-4 w-4" />}
         />
-        <CancelButton />
       </div>
     </form>
   );

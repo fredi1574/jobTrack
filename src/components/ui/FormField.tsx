@@ -2,7 +2,7 @@ import { Label } from "./label";
 
 interface FormFieldProps {
   id: string;
-  name: string;
+  name?: string;
   label: string;
   icon: React.ReactNode;
   errorMessage?: string;
@@ -12,7 +12,6 @@ interface FormFieldProps {
 
 export default function FormField({
   id,
-  name,
   label,
   icon,
   errorMessage,

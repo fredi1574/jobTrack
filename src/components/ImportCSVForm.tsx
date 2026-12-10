@@ -18,13 +18,7 @@ const initialState: ActionResult = {
 function SubmitButton() {
   const { pending } = useFormStatus();
   return (
-    <Button
-      type="submit"
-      disabled={pending}
-      className="w-full"
-      size="lg"
-      variant={undefined}
-    >
+    <Button type="submit" disabled={pending} className="w-full" size="lg">
       {pending ? (
         <>
           <Loader className="h-4 w-4 animate-spin" />
@@ -37,7 +31,11 @@ function SubmitButton() {
   );
 }
 
-export function CSVImportForm() {
+interface CSVImportFormProps {
+  onSuccess?: () => void;
+}
+
+export function CSVImportForm({ onSuccess }: CSVImportFormProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, formAction] = useActionState(importApplications, initialState);
@@ -49,11 +47,11 @@ export function CSVImportForm() {
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-    }
-    if (state?.error) {
+      onSuccess?.();
+    } else if (state?.error) {
       toast.error(state.error);
     }
-  }, [state]);
+  }, [state, onSuccess]);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files[0]) {
@@ -75,7 +73,7 @@ export function CSVImportForm() {
       <div>
         <label
           htmlFor="csv-upload"
-          className="dark:hover:bg-bray-800 relative flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-gray-50 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:hover:border-gray-500 dark:hover:bg-gray-600"
+          className="relative flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-gray-50 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:hover:border-gray-500 dark:hover:bg-gray-600"
         >
           {selectedFile ? (
             <div className="text-center">
@@ -89,7 +87,7 @@ export function CSVImportForm() {
                 variant="ghost"
                 size="sm"
                 className="mt-2 text-red-500 hover:text-red-700"
-                onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+                onClick={(event) => {
                   event.preventDefault();
                   handleRemoveFile();
                 }}
@@ -121,12 +119,15 @@ export function CSVImportForm() {
       <div className="text-sm text-gray-500 dark:text-gray-400">
         <p className="font-semibold">CSV file requirements:</p>
         <ul className="list-inside list-disc pl-4">
-          <li>Must be a valid CSV file.</li>
+          <li>Must be a valid CSV file (max 5MB, up to 5,000 rows).</li>
           <li>
-            Required columns: `company`, `position`, `location`, `status`,
-            `appliedAt`.
+            Recommended columns: <code>company</code>, <code>position</code>,{" "}
+            <code>location</code>, <code>status</code>, <code>appliedAt</code>.
           </li>
-          <li>Optional columns: `url`, `notes`, `resumeUrl`.</li>
+          <li>
+            Optional columns: <code>url</code>, <code>notes</code>,{" "}
+            <code>jobSource</code>, <code>salary</code>, <code>resumeUrl</code>.
+          </li>
         </ul>
       </div>
 

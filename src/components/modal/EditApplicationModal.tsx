@@ -20,21 +20,24 @@ export default function EditApplicationModal({
   applicationData,
 }: EditApplicationModalProps) {
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-auto rounded-r-none md:max-w-3xl lg:max-w-4xl">
-        <DialogHeader className={undefined}>
-          <DialogTitle className={undefined}>Edit Application</DialogTitle>
-          <DialogDescription className={undefined}>
-            Update the details for this job application
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl p-0 md:max-w-3xl lg:max-w-4xl">
+        <DialogHeader className="border-b px-6 py-4">
+          <DialogTitle>Edit Application</DialogTitle>
+          <DialogDescription>
+            Update the details for this job application.
           </DialogDescription>
         </DialogHeader>
 
-        {applicationData && (
-          <EditApplicationForm
-            applicationData={applicationData}
-            onClose={onClose}
-          />
-        )}
+        <div className="flex-1 overflow-y-auto px-6 pb-6">
+          {applicationData && (
+            <EditApplicationForm
+              key={applicationData.id}
+              applicationData={applicationData}
+              onClose={onClose}
+            />
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

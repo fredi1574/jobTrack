@@ -1,66 +1,66 @@
 import { Application } from "@prisma/client";
 
+const MAX_CHART_DAYS = 730;
+
 export const generateChartDataByDate = (applications: Application[]) => {
-  if (applications.length === 0) {
+  const validDates = applications
+    .map((app) => (app.appliedAt ? new Date(app.appliedAt) : null))
+    .filter((d): d is Date => d !== null && !Number.isNaN(d.getTime()));
+
+  if (validDates.length === 0) {
     return [];
   }
 
-  // Determine the date range
-  const firstApplicationDate = new Date(
-    Math.min(
-      ...applications.map((app) => new Date(app.appliedAt!).getTime()),
-    ),
-  );
+  const timestamps = validDates.map((d) => d.getTime());
+  const earliestDate = new Date(Math.min(...timestamps));
+  const latestAppDate = new Date(Math.max(...timestamps));
+
   const today = new Date();
-  today.setHours(0, 0, 0, 0); // Normalize today's date to start of day
+  today.setHours(0, 0, 0, 0);
 
-  const startDate = new Date(firstApplicationDate);
-  startDate.setHours(0, 0, 0, 0); // Normalize start date to start of day
+  const endDate =
+    latestAppDate > today ? new Date(latestAppDate) : new Date(today);
+  endDate.setHours(0, 0, 0, 0);
 
-  const endDate = today;
+  const minAllowedStart = new Date(endDate);
+  minAllowedStart.setDate(minAllowedStart.getDate() - MAX_CHART_DAYS);
 
-  // Generate all dates in the range
-  const allDates: Date[] = [];
-  let currentDate = new Date(startDate);
+  const startDate =
+    earliestDate < minAllowedStart ? minAllowedStart : new Date(earliestDate);
+  startDate.setHours(0, 0, 0, 0);
+
+  const spansMultipleYears = startDate.getFullYear() !== endDate.getFullYear();
+
+  const dateCounts: Record<string, number> = {};
+  for (const date of validDates) {
+    const normalized = new Date(date);
+    normalized.setHours(0, 0, 0, 0);
+    const key = formatDateKey(normalized);
+    dateCounts[key] = (dateCounts[key] || 0) + 1;
+  }
+
+  const chartData: { date: string; count: number }[] = [];
+  const currentDate = new Date(startDate);
   while (currentDate <= endDate) {
-    allDates.push(new Date(currentDate));
+    const key = formatDateKey(currentDate);
+    const displayDate = currentDate.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(spansMultipleYears ? { year: "2-digit" } : {}),
+    });
+    chartData.push({
+      date: displayDate,
+      count: dateCounts[key] || 0,
+    });
     currentDate.setDate(currentDate.getDate() + 1);
   }
 
-  // Aggregate application counts by date (YYYY-MM-DD)
-  const dateCounts = applications.reduce(
-    (accumulator, { appliedAt }) => {
-      if (appliedAt) {
-        const date = new Date(appliedAt);
-        // Normalize to start of local day
-        date.setHours(0, 0, 0, 0);
-        const year = date.getFullYear();
-        const month = (date.getMonth() + 1).toString().padStart(2, "0");
-        const day = date.getDate().toString().padStart(2, "0");
-        const formattedDate = `${year}-${month}-${day}`;
-        accumulator[formattedDate] = (accumulator[formattedDate] || 0) + 1;
-      }
-      return accumulator;
-    },
-    {} as Record<string, number>,
-  );
-
-  // Construct chart data with all dates
-  return allDates.map((date) => {
-    // Normalize to start of local day
-    date.setHours(0, 0, 0, 0);
-    const year = date.getFullYear();
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    const day = date.getDate().toString().padStart(2, "0");
-    const formattedDateKey = `${year}-${month}-${day}`;
-
-    const displayDate = date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-    return {
-      date: displayDate,
-      count: dateCounts[formattedDateKey] || 0,
-    };
-  });
+  return chartData;
 };
+
+function formatDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}

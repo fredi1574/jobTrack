@@ -1,22 +1,15 @@
 import DashboardClient from "@/components/DashboardClient";
 import LandingPage from "@/components/landing/LandingPage";
 import { getServerAuthSession } from "@/lib/auth";
-import type { Session } from "next-auth";
-import { getApplications } from "./actions/application";
+import { getCurrentUserApplications } from "@/lib/data/queries";
 
 export default async function HomePage() {
-  const session: Session | null = await getServerAuthSession();
-  const userId = session?.user?.id;
+  const session = await getServerAuthSession();
 
-  // *** Logged-in View (Dashboard) ***
-  if (userId) {
-    const applications = await getApplications(userId);
-
+  if (session?.user?.id) {
+    const applications = await getCurrentUserApplications();
     return <DashboardClient initialApplications={applications} />;
   }
 
-  // *** Logged-out View (Landing) ***
-  else {
-    return <LandingPage />;
-  }
+  return <LandingPage />;
 }

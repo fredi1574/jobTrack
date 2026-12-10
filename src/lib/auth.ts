@@ -14,7 +14,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { prisma } from "./prisma";
 
-async function refreshAccessToken(token: JWT) {
+async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
     const oauth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
@@ -22,20 +22,23 @@ async function refreshAccessToken(token: JWT) {
     );
 
     oauth2Client.setCredentials({
-      refresh_token: token.refreshToken as string,
+      refresh_token: token.refreshToken,
     });
 
     const { credentials } = await oauth2Client.refreshAccessToken();
 
     return {
       ...token,
-      accessToken: credentials.access_token,
-      accessTokenExpires: credentials.expiry_date,
-      refreshToken: credentials.refresh_token ?? token.refreshToken, // Fall back to old refresh token
+      accessToken: credentials.access_token ?? token.accessToken,
+      // Google returns expiry_date in milliseconds
+      accessTokenExpires:
+        credentials.expiry_date ?? Date.now() + 3600 * 1000,
+      refreshToken: credentials.refresh_token ?? token.refreshToken,
+      error: undefined,
     };
   } catch (error) {
     console.error("Error refreshing access token:", error);
-    return { ...token, error: "RefreshAccessTokenError" as const };
+    return { ...token, error: "RefreshAccessTokenError" };
   }
 }
 
@@ -46,16 +49,15 @@ export const authOptions: AuthOptions = {
   },
   providers: [
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID as string,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+      clientId: process.env.GOOGLE_CLIENT_ID ?? "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
       authorization: {
         params: {
           prompt: "consent",
           access_type: "offline",
           response_type: "code",
-          // Temporarily disable until verified
-          // scope:
-          // "openid email profile https://www.googleapis.com/auth/calendar.events",
+          // Temporarily disabled until Google OAuth verification is complete:
+          // scope: "openid email profile https://www.googleapis.com/auth/calendar.events",
         },
       },
     }),
@@ -96,8 +98,17 @@ export const authOptions: AuthOptions = {
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.type === "oauth" && user.email) {
+        const normalizedEmail = user.email.toLowerCase().trim();
+        const isEmailVerified = Boolean(
+          (profile as { email_verified?: boolean } | undefined)?.email_verified,
+        );
+
+        if (!isEmailVerified) {
+          return false;
+        }
+
         const existingDbUser = await prisma.user.findUnique({
-          where: { email: user.email },
+          where: { email: normalizedEmail },
         });
 
         if (existingDbUser) {
@@ -109,7 +120,10 @@ export const authOptions: AuthOptions = {
           });
 
           if (!existingAccount) {
-            // If no account exists for this provider, link it to the existing user
+            if (existingDbUser.password && !existingDbUser.emailVerified) {
+              return "/login?error=OAuthAccountNotLinked";
+            }
+
             await prisma.account.create({
               data: {
                 userId: existingDbUser.id,
@@ -126,7 +140,6 @@ export const authOptions: AuthOptions = {
               },
             });
 
-            // Update emailVerified for the existing user
             await prisma.user.update({
               where: { id: existingDbUser.id },
               data: { emailVerified: new Date() },
@@ -140,40 +153,37 @@ export const authOptions: AuthOptions = {
       token,
       user,
       account,
-      trigger,
-      session,
     }: {
       token: JWT;
       user?: NextAuthUser | AdapterUser;
       account?: Account | null;
-      session?: any;
-      trigger?: "signIn" | "signUp" | "update" | "jwt";
     }): Promise<JWT> {
       if (user) {
         token.id = user.id;
         token.name = user.name;
         token.email = user.email;
       }
+
       if (account) {
         token.accessToken = account.access_token;
         token.refreshToken = account.refresh_token;
-        token.accessTokenExpires = account.expires_at;
+        token.accessTokenExpires = account.expires_at
+          ? account.expires_at * 1000
+          : null;
+        return token;
       }
 
-      // Return previous token if the access token has not expired yet
       if (
         token.accessTokenExpires &&
-        Date.now() < (token.accessTokenExpires as number) * 1000
+        Date.now() < token.accessTokenExpires - 60_000
       ) {
         return token;
       }
 
-      // If the access token has expired and we have a refresh token, try to refresh it
       if (token.refreshToken) {
         return refreshAccessToken(token);
       }
 
-      // For credentials provider, or if we don't have a refresh token, just return the token
       return token;
     },
     async session({
@@ -186,9 +196,9 @@ export const authOptions: AuthOptions = {
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.name = token.name;
-        session.accessToken = token.accessToken; // Add access token to session
-        session.refreshToken = token.refreshToken; // Add refresh token to session
-        session.accessTokenExpires = token.accessTokenExpires; // Add expiry to session
+        if (token.error) {
+          session.error = token.error;
+        }
       }
       return session;
     },
@@ -198,7 +208,7 @@ export const authOptions: AuthOptions = {
     error: "/login",
   },
   events: {
-    async linkAccount({ user, account, profile }) {
+    async linkAccount({ user }) {
       if (user.email) {
         await prisma.user.update({
           where: { id: user.id },

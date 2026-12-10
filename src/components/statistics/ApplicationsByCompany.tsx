@@ -1,14 +1,12 @@
 import { Application } from "@prisma/client";
 import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "../ui/chart";
-
-type ChartConfig = {
-  [key: string]: {
-    label: string;
-    color: string;
-  };
-};
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "../ui/chart";
 
 const chartConfig = {
   count: {
@@ -39,53 +37,44 @@ export default function ApplicationsByCompany({
         company,
         count,
       }))
-      .sort((a, b) => b.count - a.count);
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
   }, [applications]);
+
+  if (chartData.length === 0) {
+    return (
+      <p className="text-muted-foreground py-12 text-center text-sm">
+        No company data to display.
+      </p>
+    );
+  }
 
   return (
     <ChartContainer
       id="applications-by-company-chart"
       config={chartConfig}
-      className="max-h-[300px] w-full"
+      className="h-[280px] w-full"
     >
       <BarChart
         accessibilityLayer
         data={chartData}
-        margin={{
-          top: 0,
-          right: 5,
-          left: -20,
-          bottom: 20,
-        }}
+        layout="vertical"
+        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
       >
-        <CartesianGrid vertical={false} />
-        <XAxis
+        <CartesianGrid horizontal={false} />
+        <XAxis type="number" allowDecimals={false} />
+        <YAxis
+          type="category"
           dataKey="company"
+          width={110}
           tickLine={false}
           axisLine={false}
-          tickMargin={10}
-          angle={-15}
-          textAnchor="end"
-        />
-        <YAxis allowDecimals={false} />
-        <ChartTooltip
-          cursor={true}
-          content={
-            <ChartTooltipContent
-              active={undefined}
-              payload={undefined}
-              className={undefined}
-              label={undefined}
-              labelFormatter={undefined}
-              labelClassName={undefined}
-              formatter={undefined}
-              color={undefined}
-              nameKey={undefined}
-              labelKey={undefined}
-            />
+          tickFormatter={(v: string) =>
+            v.length > 15 ? `${v.slice(0, 14)}…` : v
           }
         />
-        <Bar dataKey="count" fill={chartConfig.count.color} radius={6} />
+        <ChartTooltip cursor={true} content={<ChartTooltipContent />} />
+        <Bar dataKey="count" fill={chartConfig.count.color} radius={[0, 6, 6, 0]} />
       </BarChart>
     </ChartContainer>
   );

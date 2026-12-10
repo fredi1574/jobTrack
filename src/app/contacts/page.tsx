@@ -1,26 +1,15 @@
 import Contacts from "@/components/contacts/Contacts";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-
-async function getContacts() {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return [];
-  }
-
-  const contacts = await prisma.contact.findMany({
-    where: {
-      userId: session.user?.id,
-    },
-  });
-
-  return contacts;
-}
+import { getServerAuthSession } from "@/lib/auth";
+import { getCurrentUserContacts } from "@/lib/data/queries";
+import { redirect } from "next/navigation";
 
 export default async function ContactsPage() {
-  const contacts = await getContacts();
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    redirect("/login?callbackUrl=/contacts");
+  }
+
+  const contacts = await getCurrentUserContacts();
 
   return <Contacts initialContacts={contacts} />;
 }

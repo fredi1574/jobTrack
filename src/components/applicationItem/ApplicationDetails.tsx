@@ -1,17 +1,29 @@
+"use client";
 import { removeResume } from "@/app/actions/application";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Application as PrismaApplication } from "@prisma/client";
 import { formatDuration, intervalToDuration, isToday } from "date-fns";
 import {
   Calendar,
   CalendarClock,
   Clock,
-  DollarSign,
   Download,
   FileText,
   LinkIcon,
   NotebookPen,
   Trash,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
 
 interface ApplicationDetailsProps {
   application: PrismaApplication;
@@ -22,10 +34,41 @@ export default function ApplicationDetails({
 }: ApplicationDetailsProps) {
   const { id, notes, salary, status, interviewDate, resumeUrl, url } =
     application;
+  const router = useRouter();
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [isRemovingResume, setIsRemovingResume] = useState(false);
 
-  const handleDeleteResumeClick = () => {
-    removeResume(id);
+  const handleConfirmDeleteResume = async () => {
+    setIsRemovingResume(true);
+    try {
+      const result = await removeResume(id);
+      if (result.success) {
+        toast.success("Resume removed.");
+        setConfirmRemoveOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error || "Failed to remove resume.");
+      }
+    } catch {
+      toast.error("Failed to remove resume.");
+    } finally {
+      setIsRemovingResume(false);
+    }
   };
+
+  const interviewDateObj = interviewDate ? new Date(interviewDate) : null;
+  const remainingText =
+    interviewDateObj &&
+    isToday(interviewDateObj) &&
+    interviewDateObj > new Date()
+      ? formatDuration(
+          intervalToDuration({
+            start: new Date(),
+            end: interviewDateObj,
+          }),
+          { format: ["hours", "minutes"] },
+        ) || "< 1 minute"
+      : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -46,8 +89,8 @@ export default function ApplicationDetails({
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {status === "Interview" && interviewDate && (
-          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-2 shadow-sm dark:border-gray-700">
+        {status === "Interview" && interviewDateObj && (
+          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
             <h4 className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <CalendarClock className="size-4" />
               Interview Details
@@ -55,18 +98,10 @@ export default function ApplicationDetails({
             <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
               <div className="flex items-center gap-1 text-gray-700 dark:text-gray-300">
                 <Calendar className="h-4 w-4" />
-
                 <span>
-                  {(() => {
-                    const date = new Date(interviewDate);
-                    const day = String(date.getDate()).padStart(2, "0");
-                    const month = String(date.getMonth() + 1).padStart(2, "0");
-                    const year = date.getFullYear();
-                    return `${day}/${month}/${year}`;
-                  })()}
+                  {`${String(interviewDateObj.getDate()).padStart(2, "0")}/${String(interviewDateObj.getMonth() + 1).padStart(2, "0")}/${interviewDateObj.getFullYear()}`}
                 </span>
-
-                {isToday(new Date(interviewDate)) && (
+                {isToday(interviewDateObj) && (
                   <span className="ml-1 text-red-600 dark:text-red-400">
                     (Today)
                   </span>
@@ -76,50 +111,36 @@ export default function ApplicationDetails({
               <div className="flex items-center gap-1 text-gray-700 dark:text-gray-300">
                 <Clock className="h-4 w-4" />
                 <span>
-                  {(() => {
-                    const date = new Date(interviewDate);
-                    const hours = String(date.getHours()).padStart(2, "0");
-                    const minutes = String(date.getMinutes()).padStart(2, "0");
-                    return `${hours}:${minutes}`;
-                  })()}
+                  {`${String(interviewDateObj.getHours()).padStart(2, "0")}:${String(interviewDateObj.getMinutes()).padStart(2, "0")}`}
                 </span>
               </div>
-              {isToday(new Date(interviewDate)) &&
-                new Date(interviewDate) > new Date() && (
-                  <div className="text-xs text-red-600 dark:text-red-400">
-                    (
-                    {formatDuration(
-                      intervalToDuration({
-                        start: new Date(),
-                        end: new Date(interviewDate),
-                      }),
-                      { format: ["hours", "minutes"] },
-                    )}
-                    &nbsp;remaining)
-                  </div>
-                )}
+              {remainingText && (
+                <div className="text-xs text-red-600 dark:text-red-400">
+                  ({remainingText} remaining)
+                </div>
+              )}
             </div>
           </div>
         )}
         {salary && (
-          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-2 shadow-sm dark:border-gray-700">
+          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
             <h4 className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-              <DollarSign className="size-4" />
+              <span className="text-base leading-none font-semibold">₪</span>
               Salary
             </h4>
             <p className="flex items-center text-sm font-medium text-gray-900 dark:text-gray-100">
-              ₪{salary.toLocaleString("en-IL")}{" "}
+              ₪{salary.toLocaleString("en-IL")}
             </p>
           </div>
         )}
-        <div className="bg-card flex flex-col gap-2 rounded-lg border border-gray-100 p-2 shadow-sm dark:border-gray-700">
+        <div className="bg-card flex flex-col gap-2 rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <FileText className="size-4" />
               <span>Resume</span>
             </div>
             {resumeUrl ? (
-              <div className="flex items-center">
+              <div className="flex items-center gap-2">
                 <a
                   href={resumeUrl}
                   target="_blank"
@@ -130,10 +151,14 @@ export default function ApplicationDetails({
                   <Download className="size-4" />
                   View Resume
                 </a>
-                <Trash
-                  onClick={handleDeleteResumeClick}
-                  className="ml-2 size-4 cursor-pointer text-gray-500 hover:text-red-600"
-                />
+                <button
+                  type="button"
+                  aria-label="Remove resume"
+                  onClick={() => setConfirmRemoveOpen(true)}
+                  className="cursor-pointer rounded p-1 text-gray-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                >
+                  <Trash className="size-4" />
+                </button>
               </div>
             ) : (
               <p className="text-gray-500 italic dark:text-gray-400">
@@ -141,8 +166,8 @@ export default function ApplicationDetails({
               </p>
             )}
           </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <LinkIcon className="size-4" />
               <span>Job Link</span>
             </div>
@@ -163,6 +188,34 @@ export default function ApplicationDetails({
           </div>
         </div>
       </div>
+
+      <Dialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Remove Resume</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete this resume file? This
+              action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmRemoveOpen(false)}
+              disabled={isRemovingResume}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDeleteResume}
+              disabled={isRemovingResume}
+            >
+              {isRemovingResume ? "Removing..." : "Remove"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

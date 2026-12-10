@@ -2,14 +2,12 @@ import { generateChartDataByDate } from "@/lib/chart.utils";
 import { Application } from "@prisma/client";
 import { useMemo } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "../ui/chart";
-
-type ChartConfig = {
-  [key: string]: {
-    label: string;
-    color: string;
-  };
-};
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "../ui/chart";
 
 const chartConfig = {
   count: {
@@ -35,12 +33,7 @@ export default function ApplicationsByDate({
     >
       <AreaChart
         data={chartData}
-        margin={{
-          top: 0,
-          right: 5,
-          left: -20,
-          bottom: 0,
-        }}
+        margin={{ top: 0, right: 5, left: -20, bottom: 0 }}
       >
         <defs>
           <linearGradient id="fillCount" x1="0" y1="0" x2="0" y2="1">
@@ -59,23 +52,7 @@ export default function ApplicationsByDate({
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="date" />
         <YAxis allowDecimals={false} />
-        <ChartTooltip
-          cursor={true}
-          content={
-            <ChartTooltipContent
-              active={undefined}
-              payload={undefined}
-              className={undefined}
-              label={undefined}
-              labelFormatter={undefined}
-              formatter={undefined}
-              color={undefined}
-              nameKey={undefined}
-              labelKey={undefined}
-              labelClassName={undefined}
-            />
-          }
-        />
+        <ChartTooltip cursor={true} content={<ChartTooltipContent />} />
         <Area
           type="monotone"
           dataKey="count"

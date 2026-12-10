@@ -1,12 +1,30 @@
+"use client";
 import { Button } from "@/components/ui/button";
 import { Contact } from "@prisma/client";
-import { Pencil, Trash } from "lucide-react";
-import Link from "next/link";
+import { Copy, Mail, Pencil, Phone, Trash } from "lucide-react";
+import { toast } from "sonner";
 
 interface ContactListProps {
   contacts: Contact[];
   onEditContact: (contact: Contact) => void;
   onDeleteContact: (contact: Contact) => void;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "?";
+}
+
+async function copyToClipboard(text: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${label} copied to clipboard`);
+  } catch {
+    toast.error(`Failed to copy ${label.toLowerCase()}`);
+  }
 }
 
 export default function ContactList({
@@ -16,58 +34,126 @@ export default function ContactList({
 }: ContactListProps) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {contacts.map((contact) => (
-        <div
-          key={contact.id}
-          className="bg-card rounded-lg border p-4 shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">{contact.name}</h2>
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => onEditContact(contact)}
-                className={undefined}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => onDeleteContact(contact)}
-                className={undefined}
-              >
-                <Trash className="h-4 w-4" />
-              </Button>
+      {contacts.map((contact) => {
+        const subtitle = [contact.company, contact.position]
+          .filter(Boolean)
+          .join(" • ");
+        return (
+          <div
+            key={contact.id}
+            className="bg-card border-border/80 flex flex-col justify-between rounded-xl border p-4 shadow-xs transition-shadow hover:shadow-sm"
+          >
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="bg-primary/12 text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold">
+                    {getInitials(contact.name)}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-base font-semibold">
+                      {contact.name}
+                    </h2>
+                    {subtitle && (
+                      <p className="text-muted-foreground truncate text-xs">
+                        {subtitle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`Edit ${contact.name}`}
+                    onClick={() => onEditContact(contact)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                    aria-label={`Delete ${contact.name}`}
+                    onClick={() => onDeleteContact(contact)}
+                  >
+                    <Trash className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Mail className="text-muted-foreground size-3.5 shrink-0" />
+                    {contact.email ? (
+                      <a
+                        href={`mailto:${contact.email}`}
+                        className="text-primary truncate hover:underline"
+                      >
+                        {contact.email}
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground text-xs italic">
+                        No email
+                      </span>
+                    )}
+                  </div>
+                  {contact.email && (
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(contact.email!, "Email")}
+                      aria-label="Copy email"
+                      className="text-muted-foreground hover:text-foreground hover:bg-accent shrink-0 cursor-pointer rounded p-1"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Phone className="text-muted-foreground size-3.5 shrink-0" />
+                    {contact.phone ? (
+                      <a
+                        href={`tel:${contact.phone}`}
+                        className="text-primary truncate tabular-nums hover:underline"
+                      >
+                        {contact.phone}
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground text-xs italic">
+                        No phone
+                      </span>
+                    )}
+                  </div>
+                  {contact.phone && (
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(contact.phone!, "Phone")}
+                      aria-label="Copy phone"
+                      className="text-muted-foreground hover:text-foreground hover:bg-accent shrink-0 cursor-pointer rounded p-1"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
+
+            {contact.notes && (
+              <div className="border-border/60 mt-4 border-t pt-3">
+                <p className="text-muted-foreground text-xs font-medium">
+                  Notes
+                </p>
+                <p className="text-foreground/85 mt-1 line-clamp-3 text-xs break-words whitespace-pre-wrap">
+                  {contact.notes}
+                </p>
+              </div>
+            )}
           </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {contact.company} - {contact.position}
-          </p>
-          <div className="my-2 flex flex-col">
-            <p className="text-xs text-gray-500 dark:text-gray-400">Email:</p>
-            <Link
-              href={`mailto:${contact.email}`}
-              target="_blank"
-              className="text-blue-500 hover:underline"
-            >
-              {contact.email}
-            </Link>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Phone:</p>
-            <Link
-              href={`tel:${contact.phone}`}
-              target="_blank"
-              className="text-blue-500 hover:underline"
-            >
-              {contact.phone}
-            </Link>
-          </div>
-          <hr className="my-4 border-gray-200 dark:border-gray-700" />
-          <h3 className="text-md font-bold">Notes</h3>
-          <p className="mt-2 break-all">{contact.notes}</p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

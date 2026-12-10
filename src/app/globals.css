@@ -40,101 +40,103 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(92.8% 0.006 264.531);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(97.6% 0.004 264);
+  --foreground: oklch(0.16 0.015 264);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.16 0.015 264);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.16 0.015 264);
+  --primary: oklch(0.51 0.21 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.008 264);
+  --secondary-foreground: oklch(0.24 0.02 264);
+  --muted: oklch(0.955 0.006 264);
+  --muted-foreground: oklch(0.49 0.015 264);
+  --accent: oklch(0.94 0.02 262);
+  --accent-foreground: oklch(0.24 0.05 262);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --grid-line-color: rgba(0, 0, 0, 0.03);
+  --border: oklch(0.905 0.008 264);
+  --input: oklch(0.905 0.008 264);
+  --ring: oklch(0.58 0.19 262);
+  --sidebar: oklch(0.99 0.002 264);
+  --sidebar-foreground: oklch(0.16 0.015 264);
+  --sidebar-primary: oklch(0.51 0.21 262);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.94 0.02 262);
+  --sidebar-accent-foreground: oklch(0.24 0.05 262);
+  --sidebar-border: oklch(0.91 0.008 264);
+  --sidebar-ring: oklch(0.58 0.19 262);
+  --grid-line-color: rgba(15, 23, 42, 0.028);
 }
 
 .dark {
-  --background: oklch(18.22% 0.00002 271.152);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(30.118% 0.00003 271.152);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --background: oklch(0.145 0.014 264);
+  --foreground: oklch(0.96 0.006 264);
+  --card: oklch(0.195 0.016 264);
+  --card-foreground: oklch(0.96 0.006 264);
+  --popover: oklch(0.205 0.016 264);
+  --popover-foreground: oklch(0.96 0.006 264);
+  --primary: oklch(0.64 0.19 262);
+  --primary-foreground: oklch(0.13 0.02 264);
+  --secondary: oklch(0.245 0.016 264);
+  --secondary-foreground: oklch(0.94 0.006 264);
+  --muted: oklch(0.24 0.016 264);
+  --muted-foreground: oklch(0.68 0.015 264);
+  --accent: oklch(0.265 0.03 262);
+  --accent-foreground: oklch(0.96 0.006 264);
+  --destructive: oklch(0.65 0.21 24);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(0.205 0 0);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --grid-line-color: rgba(255, 255, 255, 0.03);
+  --input: oklch(0.23 0.016 264);
+  --ring: oklch(0.64 0.19 262);
+  --sidebar: oklch(0.17 0.015 264);
+  --sidebar-foreground: oklch(0.96 0.006 264);
+  --sidebar-primary: oklch(0.64 0.19 262);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.255 0.03 262);
+  --sidebar-accent-foreground: oklch(0.96 0.006 264);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.64 0.19 262);
+  --grid-line-color: rgba(255, 255, 255, 0.025);
 }
 
 @layer base {
   :root {
-    --chart-applied: 210 60% 70%;
-    --chart-assessment: 45 70% 75%;
-    --chart-interview: 270 50% 70%;
-    --chart-offer: 120 50% 65%;
-    --chart-rejected: 10 60% 70%;
-    --chart-company: 334, 100%, 50%;
-    --chart-date: 217, 100%, 61%;
-    --chart-position: 265, 83%, 57%;
-    --chart-source: 19, 97%, 51%;
-    --chart-location: 44, 100%, 52%;
+    --chart-to-apply: 239 84% 67%;
+    --chart-applied: 210 80% 56%;
+    --chart-assessment: 42 92% 52%;
+    --chart-interview: 268 74% 62%;
+    --chart-offer: 150 62% 45%;
+    --chart-rejected: 4 76% 60%;
+    --chart-company: 334 80% 56%;
+    --chart-date: 226 84% 58%;
+    --chart-position: 265 78% 60%;
+    --chart-source: 24 90% 54%;
+    --chart-location: 44 92% 50%;
   }
 
   .dark {
-    --chart-applied: 210 50% 40%;
-    --chart-assessment: 45 60% 45%;
-    --chart-interview: 270 40% 40%;
-    --chart-offer: 120 40% 35%;
-    --chart-rejected: 10 50% 40%;
-    --chart-company: 334, 100%, 40%;
-    --chart-date: 217, 100%, 34%;
-    --chart-position: 265, 83%, 40%;
-    --chart-source: 19, 97%, 40%;
-    --chart-location: 44, 100%, 40%;
+    --chart-to-apply: 234 89% 74%;
+    --chart-applied: 206 82% 62%;
+    --chart-assessment: 44 92% 58%;
+    --chart-interview: 270 80% 68%;
+    --chart-offer: 152 66% 52%;
+    --chart-rejected: 4 78% 64%;
+    --chart-company: 334 78% 62%;
+    --chart-date: 224 88% 66%;
+    --chart-position: 265 82% 68%;
+    --chart-source: 24 90% 60%;
+    --chart-location: 44 92% 58%;
   }
 
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans antialiased;
     background-image:
       linear-gradient(var(--grid-line-color) 1px, transparent 1px),
       linear-gradient(90deg, var(--grid-line-color) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background-size: 24px 24px;
     background-attachment: fixed;
   }
 }

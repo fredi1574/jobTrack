@@ -1,5 +1,4 @@
 "use client";
-import { getApplicationLocations } from "@/app/actions/application";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -9,11 +8,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { POSSIBLE_APPLICATION_STATUSES, STATUS_ICONS } from "@/lib/constants";
-import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Hourglass, Search, X } from "lucide-react";
 import { Input } from "../ui/input";
 
 interface GlobalFiltersProps {
+  locations: string[];
   onFilterChange: (filters: {
     status: string;
     location: string;
@@ -24,32 +23,25 @@ interface GlobalFiltersProps {
     location: string;
     searchTerm: string;
   };
+  totalCount: number;
+  filteredCount: number;
 }
 
 export default function GlobalFilters({
+  locations,
   onFilterChange,
   currentFilters,
+  totalCount,
+  filteredCount,
 }: GlobalFiltersProps) {
-  const [locations, setLocations] = useState<string[]>([]);
-  const [selectedStatus, setSelectedStatus] = useState<string>("");
-  const [selectedLocation, setSelectedLocation] = useState<string>("");
-  const [searchTerm, setSearchTerm] = useState<string>("");
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const locations = await getApplicationLocations();
-        setLocations(locations);
-      } catch (error) {
-        console.error("Failed to fetch application locations:", error);
-      }
-    };
-    fetchData();
-  }, []);
+  const hasActiveFilters = Boolean(
+    currentFilters.status ||
+      currentFilters.location ||
+      currentFilters.searchTerm.trim(),
+  );
 
   const handleStatusChange = (value: string) => {
     const newStatus = value === "all" ? "" : value;
-    setSelectedStatus(newStatus);
     onFilterChange({
       ...currentFilters,
       status: newStatus,
@@ -58,7 +50,6 @@ export default function GlobalFilters({
 
   const handleLocationChange = (value: string) => {
     const newLocation = value === "all" ? "" : value;
-    setSelectedLocation(newLocation);
     onFilterChange({
       ...currentFilters,
       location: newLocation,
@@ -66,7 +57,6 @@ export default function GlobalFilters({
   };
 
   const handleSearchChange = (value: string) => {
-    setSearchTerm(value);
     onFilterChange({
       ...currentFilters,
       searchTerm: value,
@@ -74,9 +64,6 @@ export default function GlobalFilters({
   };
 
   const handleResetFilters = () => {
-    setSelectedStatus("");
-    setSelectedLocation("");
-    setSearchTerm("");
     onFilterChange({
       status: "",
       location: "",
@@ -84,69 +71,156 @@ export default function GlobalFilters({
     });
   };
 
-  return (
-    <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-end">
-      <div className="relative w-full sm:w-64 md:w-72">
-        <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-        <Input
-          type="text"
-          placeholder="Search applications..."
-          className="pl-10"
-          value={searchTerm}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-            handleSearchChange(event.target.value)
-          }
-        />
-      </div>
-      <Select onValueChange={handleStatusChange} value={selectedStatus}>
-        <SelectTrigger className="w-full sm:w-[180px]">
-          {selectedStatus ? (
-            <div className="flex items-center">
-              {STATUS_ICONS[selectedStatus.toLowerCase()]}
-              <SelectValue placeholder="Status">{selectedStatus}</SelectValue>
-            </div>
-          ) : (
-            <SelectValue placeholder="Status" />
-          )}
-        </SelectTrigger>
-        <SelectContent className={undefined}>
-          <SelectItem value="all" className={undefined}>
-            All Statuses
-          </SelectItem>
-          {POSSIBLE_APPLICATION_STATUSES.map((status) => (
-            <SelectItem key={status} value={status} className={undefined}>
-              <div className="flex items-center">
-                {STATUS_ICONS[status.toLowerCase()]}
-                {status}
-              </div>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+  const validLocations = locations.filter((loc) => loc.trim().length > 0);
+  const statusSelectValue = currentFilters.status || "all";
 
-      <Select onValueChange={handleLocationChange} value={selectedLocation}>
-        <SelectTrigger className="w-full sm:w-[180px]">
-          <SelectValue placeholder="Location" />
-        </SelectTrigger>
-        <SelectContent className={undefined}>
-          <SelectItem value="all" className={undefined}>
-            All Locations
-          </SelectItem>
-          {locations.map((location) => (
-            <SelectItem key={location} value={location} className={undefined}>
-              {location}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        variant="secondary"
-        onClick={handleResetFilters}
-        className="w-full sm:w-auto"
-        size={undefined}
-      >
-        Reset Filters
-      </Button>
+  return (
+    <div className="mb-4 space-y-2.5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-muted-foreground text-xs font-medium tabular-nums">
+          Showing{" "}
+          <span className="text-foreground font-semibold">{filteredCount}</span>{" "}
+          of <span className="text-foreground font-semibold">{totalCount}</span>{" "}
+          {totalCount === 1 ? "application" : "applications"}
+        </p>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-64">
+            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+            <Input
+              type="text"
+              placeholder="Search company, role, location..."
+              className="pl-9 pr-8"
+              value={currentFilters.searchTerm}
+              onChange={(event) => handleSearchChange(event.target.value)}
+            />
+            {currentFilters.searchTerm && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => handleSearchChange("")}
+                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <Select onValueChange={handleStatusChange} value={statusSelectValue}>
+            <SelectTrigger className="w-full sm:w-[175px]">
+              {currentFilters.status === "__active__" ? (
+                <div className="flex items-center gap-1.5">
+                  <Hourglass className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <SelectValue placeholder="Status">In Progress</SelectValue>
+                </div>
+              ) : currentFilters.status ? (
+                <div className="flex items-center gap-1.5">
+                  {STATUS_ICONS[currentFilters.status.toLowerCase()]}
+                  <SelectValue placeholder="Status">
+                    {currentFilters.status}
+                  </SelectValue>
+                </div>
+              ) : (
+                <SelectValue placeholder="All Statuses" />
+              )}
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="__active__">
+                <div className="flex items-center gap-1.5">
+                  <Hourglass className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                  In Progress
+                </div>
+              </SelectItem>
+              {POSSIBLE_APPLICATION_STATUSES.map((status) => (
+                <SelectItem key={status} value={status}>
+                  <div className="flex items-center gap-1.5">
+                    {STATUS_ICONS[status.toLowerCase()]}
+                    {status}
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            onValueChange={handleLocationChange}
+            value={currentFilters.location || "all"}
+          >
+            <SelectTrigger className="w-full sm:w-[165px]">
+              <SelectValue placeholder="All Locations" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Locations</SelectItem>
+              {validLocations.map((location) => (
+                <SelectItem key={location} value={location}>
+                  {location}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleResetFilters}
+              className="text-muted-foreground hover:text-foreground w-full sm:w-auto"
+            >
+              <X className="size-3.5" />
+              Reset
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Active Filter Chips */}
+      {hasActiveFilters && (
+        <div className="flex flex-wrap items-center gap-2">
+          {currentFilters.status && (
+            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
+              Status:{" "}
+              {currentFilters.status === "__active__"
+                ? "In Progress"
+                : currentFilters.status}
+              <button
+                type="button"
+                onClick={() => handleStatusChange("all")}
+                aria-label="Remove status filter"
+                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
+          {currentFilters.location && (
+            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
+              Location: {currentFilters.location}
+              <button
+                type="button"
+                onClick={() => handleLocationChange("all")}
+                aria-label="Remove location filter"
+                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
+          {currentFilters.searchTerm.trim() && (
+            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
+              Search: &ldquo;{currentFilters.searchTerm.trim()}&rdquo;
+              <button
+                type="button"
+                onClick={() => handleSearchChange("")}
+                aria-label="Remove search filter"
+                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

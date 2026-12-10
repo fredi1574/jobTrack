@@ -1,13 +1,42 @@
 "use server";
+
 import { getServerAuthSession } from "@/lib/auth";
+import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
-import { parseDateString } from "@/lib/utils";
+import { ensureUrlProtocol, parseDateString } from "@/lib/utils";
+import { ActionResult } from "@/types/actions";
 import { parse } from "csv-parse/sync";
 import { revalidatePath } from "next/cache";
-import { ActionResult } from "@/types/actions";
+
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+const MAX_CSV_ROWS = 5000;
+const ALLOWED_CSV_MIME_TYPES = new Set([
+  "text/csv",
+  "application/csv",
+  "application/vnd.ms-excel",
+  "text/plain",
+  "",
+]);
+
+function normalizeStatus(rawStatus: string | undefined): string {
+  const cleaned = rawStatus?.trim().toLowerCase();
+  if (!cleaned) return "Applied";
+  const matched = POSSIBLE_APPLICATION_STATUSES.find(
+    (s) => s.toLowerCase() === cleaned,
+  );
+  return matched ?? "Applied";
+}
+
+function parseSafeSalary(rawSalary: string | undefined): number | null {
+  if (!rawSalary) return null;
+  const cleaned = rawSalary.replace(/[,₪$\s]/g, "");
+  if (!/^\d+$/.test(cleaned)) return null;
+  const parsed = parseInt(cleaned, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
 
 export async function importApplications(
-  previousState: ActionResult | undefined | null,
+  _previousState: ActionResult | undefined | null,
   formData: FormData,
 ): Promise<ActionResult> {
   const session = await getServerAuthSession();
@@ -15,14 +44,20 @@ export async function importApplications(
     return { success: false, error: "Unauthorized" };
   }
 
-  const file = formData.get("file") as File;
+  const fileValue = formData.get("file");
+  const file = fileValue instanceof File ? fileValue : null;
 
-  if (!file) {
+  if (!file || file.size === 0) {
     return { success: false, error: "No file uploaded." };
   }
 
-  if (file.type !== "text/csv") {
-    return { success: false, error: "Please select a valid CSV file." };
+  const hasCsvExtension = file.name.toLowerCase().endsWith(".csv");
+  if (!hasCsvExtension || !ALLOWED_CSV_MIME_TYPES.has(file.type)) {
+    return { success: false, error: "Please select a valid .csv file." };
+  }
+
+  if (file.size > MAX_CSV_BYTES) {
+    return { success: false, error: "CSV file must be smaller than 5MB." };
   }
 
   try {
@@ -32,44 +67,87 @@ export async function importApplications(
     const records = parse(csvString, {
       columns: true,
       skip_empty_lines: true,
-      bom: true, // Handle UTF-8 Byte Order Mark
-      trim: true, // Trim whitespace from fields
-    });
+      bom: true,
+      trim: true,
+      relax_column_count: true,
+    }) as Record<string, string | undefined>[];
 
-    const applicationsToCreate = records.map((record: any) => {
-      const getVal = (key: string) => {
-        const recordKey = Object.keys(record).find(
-          (k) => k.toLowerCase().trim() === key,
-        );
-        return recordKey ? record[recordKey] : undefined;
-      };
+    if (records.length === 0) {
+      return { success: false, error: "The CSV file contains no rows." };
+    }
 
+    if (records.length > MAX_CSV_ROWS) {
       return {
-        UserId: session.user!.id,
-        company: getVal("company") || "",
-        position: getVal("position") || "",
-        location: getVal("location") || "",
-        url: getVal("url") || null,
-        status: getVal("status") || "Applied",
-        notes: getVal("notes") || null,
-        resumeUrl: getVal("resumeurl") || null,
-        appliedAt: getVal("appliedat")
-          ? parseDateString(getVal("appliedat")) || new Date()
-          : new Date(),
-        jobSource: getVal("jobsource") || null,
-        salary: getVal("salary") ? parseInt(getVal("salary")) : null,
+        success: false,
+        error: `CSV import is limited to ${MAX_CSV_ROWS} rows per upload.`,
       };
-    });
+    }
+
+    const userId = session.user.id;
+    const applicationsToCreate = records
+      .map((record) => {
+        const getVal = (key: string): string | undefined => {
+          const recordKey = Object.keys(record).find(
+            (k) => k.toLowerCase().trim() === key,
+          );
+          return recordKey ? record[recordKey]?.trim() : undefined;
+        };
+
+        const company = getVal("company") || "";
+        const position = getVal("position") || "";
+        if (!company && !position) {
+          return null;
+        }
+
+        const rawAppliedAt = getVal("appliedat");
+        const rawInterviewDate = getVal("interviewdate");
+        const status = normalizeStatus(getVal("status"));
+
+        return {
+          UserId: userId,
+          company: company || "Unknown Company",
+          position: position || "Unknown Position",
+          location: getVal("location") || "Unspecified",
+          url: ensureUrlProtocol(getVal("url")),
+          status,
+          notes: getVal("notes") || null,
+          resumeUrl: ensureUrlProtocol(getVal("resumeurl")),
+          appliedAt: rawAppliedAt
+            ? parseDateString(rawAppliedAt) ?? new Date()
+            : new Date(),
+          interviewDate:
+            status === "Interview" && rawInterviewDate
+              ? parseDateString(rawInterviewDate)
+              : null,
+          jobSource: getVal("jobsource") || null,
+          salary: parseSafeSalary(getVal("salary")),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (applicationsToCreate.length === 0) {
+      return {
+        success: false,
+        error:
+          "No valid application rows found (ensure 'company' or 'position' columns exist).",
+      };
+    }
 
     await prisma.application.createMany({
       data: applicationsToCreate,
-      skipDuplicates: true,
     });
 
     revalidatePath("/");
-    return { success: true, message: "CSV imported successfully!" };
+    revalidatePath("/statistics");
+    return {
+      success: true,
+      message: `Imported ${applicationsToCreate.length} application${applicationsToCreate.length === 1 ? "" : "s"} successfully!`,
+    };
   } catch (error) {
     console.error("Error importing CSV:", error);
-    return { success: false, error: "Failed to import CSV." };
+    return {
+      success: false,
+      error: "Failed to import CSV. Please check the file format.",
+    };
   }
 }
