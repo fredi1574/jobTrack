@@ -1,5 +1,7 @@
 import "server-only";
 
+import { prisma } from "@/lib/prisma";
+
 export interface NotificationPayload {
   title: string;
   message: string;
@@ -12,23 +14,72 @@ export interface NotificationResult {
   errors: string[];
 }
 
+export function isSafeNtfyUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^169\.254\./.test(host)
+    ) {
+      return false;
+    }
+    return parsed.pathname.length > 1;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Sends a phone push notification via any configured channel:
- * - Telegram Bot (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`)
- * - ntfy (`NTFY_TOPIC_URL`, e.g. `https://ntfy.sh/my-secret-jobtrack-topic`)
+ * Sends a phone push notification for a specific user via their configured channels:
+ * - Telegram Bot (shared `TELEGRAM_BOT_TOKEN` + per-user `User.telegramChatId`)
+ * - ntfy (`User.ntfyTopicUrl`, e.g. `https://ntfy.sh/my-secret-topic`)
  *
- * Gracefully returns `{ sent: false }` if no channel is configured.
+ * Falls back to env `TELEGRAM_CHAT_ID` / `NTFY_TOPIC_URL` only if `userId` matches
+ * `JOBTRACK_AGENT_USER_ID` (strict tenant isolation).
  */
 export async function sendPhoneNotification(
   payload: NotificationPayload,
+  userId?: string,
 ): Promise<NotificationResult> {
   const channels: string[] = [];
   const errors: string[] = [];
 
-  const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  const ntfyUrl = process.env.NTFY_TOPIC_URL?.trim();
+  let telegramChatId: string | null = null;
+  let ntfyUrl: string | null = null;
 
+  if (userId) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { telegramChatId: true, ntfyTopicUrl: true },
+    });
+    telegramChatId = user?.telegramChatId?.trim() || null;
+    ntfyUrl = user?.ntfyTopicUrl?.trim() || null;
+
+    // Allow env fallback ONLY for the configured owner user
+    const ownerId = process.env.JOBTRACK_AGENT_USER_ID?.trim();
+    if (ownerId && userId === ownerId) {
+      if (!telegramChatId) {
+        telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim() || null;
+      }
+      if (!ntfyUrl) {
+        ntfyUrl = process.env.NTFY_TOPIC_URL?.trim() || null;
+      }
+    }
+  } else {
+    telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim() || null;
+    ntfyUrl = process.env.NTFY_TOPIC_URL?.trim() || null;
+  }
+
+  const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const tasks: Promise<void>[] = [];
 
   if (telegramToken && telegramChatId) {
@@ -72,7 +123,7 @@ export async function sendPhoneNotification(
     );
   }
 
-  if (ntfyUrl) {
+  if (ntfyUrl && isSafeNtfyUrl(ntfyUrl)) {
     tasks.push(
       (async () => {
         try {

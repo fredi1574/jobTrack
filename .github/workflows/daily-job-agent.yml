@@ -1,0 +1,64 @@
+name: Daily JobTrack Discovery Agent
+
+on:
+  schedule:
+    # 06:00 UTC (~9:00 AM Israel time)
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (generate PDFs only, do not write to JobTrack or notify)"
+        required: false
+        default: "false"
+        type: boolean
+      max_jobs:
+        description: "Maximum number of new jobs to log"
+        required: false
+        default: "5"
+        type: string
+
+jobs:
+  discover-and-tailor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Vercel Blob client (for attaching tailored PDFs)
+        run: npm install --no-save @vercel/blob
+
+      - name: Restore master-resume.json from GitHub Secret
+        env:
+          MASTER_RESUME_JSON_B64: ${{ secrets.MASTER_RESUME_JSON_B64 }}
+        run: |
+          if [ -z "$MASTER_RESUME_JSON_B64" ]; then
+            echo "Error: MASTER_RESUME_JSON_B64 secret is not set."
+            exit 1
+          fi
+          echo "$MASTER_RESUME_JSON_B64" | base64 --decode > agent/master-resume.json
+
+      - name: Run JobTrack Discovery & Resume Tailoring Agent
+        env:
+          JOBTRACK_BASE_URL: ${{ secrets.JOBTRACK_BASE_URL }}
+          JOBTRACK_API_KEY: ${{ secrets.JOBTRACK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          MAX_JOBS_PER_RUN: ${{ inputs.max_jobs || '5' }}
+        run: node agent/discover-jobs.mjs
+
+      - name: Upload Tailored Resume PDFs as Workflow Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tailored-resumes-${{ github.run_number }}
+          path: agent/resumes/*.pdf
+          retention-days: 30
+          if-no-files-found: ignore

@@ -132,11 +132,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     let notification = null;
     if (data.notify) {
-      notification = await sendPhoneNotification({
-        title: `JobTrack Updated: ${application.company}`,
-        message: `${application.position} is now "${application.status}".`,
-        url: application.url,
-      });
+      notification = await sendPhoneNotification(
+        {
+          title: `JobTrack Updated: ${application.company}`,
+          message: `${application.position} is now "${application.status}".`,
+          url: application.url,
+        },
+        auth.userId,
+      );
     }
 
     return NextResponse.json({ application, notification });

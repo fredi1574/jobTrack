@@ -28,6 +28,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/": "Applications",
   "/contacts": "Contacts",
   "/statistics": "Statistics",
+  "/settings": "Settings",
   "/support": "Support",
   "/privacy": "Privacy",
 };

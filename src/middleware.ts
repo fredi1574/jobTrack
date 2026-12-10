@@ -1,7 +1,7 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED_ROUTES = ["/contacts", "/statistics"];
+const PROTECTED_ROUTES = ["/contacts", "/statistics", "/settings"];
 const AUTH_ROUTES = ["/login", "/register"];
 
 export async function middleware(request: NextRequest) {
@@ -31,5 +31,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/contacts/:path*", "/statistics/:path*", "/login", "/register"],
+  matcher: [
+    "/contacts/:path*",
+    "/statistics/:path*",
+    "/settings/:path*",
+    "/login",
+    "/register",
+  ],
 };

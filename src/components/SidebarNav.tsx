@@ -1,5 +1,5 @@
 "use client";
-import { ChartLine, List, Users } from "lucide-react";
+import { ChartLine, List, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -18,6 +18,11 @@ export const NAV_LINKS = [
     href: "/statistics",
     icon: ChartLine,
     text: "Statistics",
+  },
+  {
+    href: "/settings",
+    icon: Settings,
+    text: "Settings",
   },
 ];
 

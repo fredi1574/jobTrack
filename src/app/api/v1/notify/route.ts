@@ -39,11 +39,14 @@ export async function POST(request: NextRequest) {
     ? ensureUrlProtocol(parsed.data.url)
     : null;
 
-  const result = await sendPhoneNotification({
-    title: parsed.data.title,
-    message: parsed.data.message,
-    url: sanitizedUrl,
-  });
+  const result = await sendPhoneNotification(
+    {
+      title: parsed.data.title,
+      message: parsed.data.message,
+      url: sanitizedUrl,
+    },
+    auth.userId,
+  );
 
   if (!result.sent && result.errors.length === 0) {
     return NextResponse.json(

@@ -13,6 +13,7 @@ const createAgentApplicationSchema = z.object({
   location: z.string().trim().min(1).max(200).default("Remote"),
   status: applicationStatusSchema.default("To Apply"),
   url: z.string().trim().max(2000).optional().nullable(),
+  resumeUrl: z.string().trim().max(2000).optional().nullable(),
   notes: z.string().trim().max(10000).optional().nullable(),
   jobSource: z.string().trim().max(200).optional().nullable(),
   salary: z.number().int().positive().optional().nullable(),
@@ -108,6 +109,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const sanitizedResumeUrl = data.resumeUrl
+    ? ensureUrlProtocol(data.resumeUrl)
+    : null;
+  if (data.resumeUrl && !sanitizedResumeUrl) {
+    return NextResponse.json(
+      { error: "Invalid http(s) resumeUrl provided." },
+      { status: 400 },
+    );
+  }
+
   try {
     // Deduplicate by exact URL or (company + position) for this user
     if (data.skipIfDuplicate) {
@@ -144,6 +155,7 @@ export async function POST(request: NextRequest) {
         location: data.location,
         status: data.status,
         url: sanitizedUrl,
+        resumeUrl: sanitizedResumeUrl,
         notes: data.notes || null,
         jobSource: data.jobSource || "AI Agent",
         salary: data.salary ?? null,
@@ -158,11 +170,14 @@ export async function POST(request: NextRequest) {
 
     let notification = null;
     if (data.notify) {
-      notification = await sendPhoneNotification({
-        title: `JobTrack: ${data.status} — ${data.company}`,
-        message: `${data.position} (${data.location})${data.salary ? ` • ₪${data.salary.toLocaleString("en-IL")}` : ""}`,
-        url: sanitizedUrl,
-      });
+      notification = await sendPhoneNotification(
+        {
+          title: `JobTrack: ${data.status} — ${data.company}`,
+          message: `${data.position} (${data.location})${data.salary ? ` • ₪${data.salary.toLocaleString("en-IL")}` : ""}`,
+          url: sanitizedUrl,
+        },
+        auth.userId,
+      );
     }
 
     return NextResponse.json(

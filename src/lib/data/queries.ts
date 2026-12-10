@@ -35,3 +35,37 @@ export async function getCurrentUserContacts(): Promise<Contact[]> {
     return [];
   }
 }
+
+export async function getCurrentUserAgentSettings() {
+  const session = await getServerAuthSession();
+  const userId = session?.user?.id;
+  if (!userId) return null;
+
+  const [user, apiKeys] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        telegramChatId: true,
+        ntfyTopicUrl: true,
+      },
+    }),
+    prisma.apiKey.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        lastUsedAt: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  return {
+    telegramChatId: user?.telegramChatId ?? "",
+    ntfyTopicUrl: user?.ntfyTopicUrl ?? "",
+    telegramBotConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
+    apiKeys,
+  };
+}

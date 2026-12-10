@@ -1,0 +1,575 @@
+#!/usr/bin/env node
+/**
+ * JobTrack Autonomous Job-Discovery & Tailored-Resume Agent
+ *
+ * Designed for GitHub Actions (daily schedule) or local runs:
+ *   node agent/discover-jobs.mjs --dry-run
+ *   node agent/discover-jobs.mjs --max 5
+ *
+ * Required env vars:
+ *   JOBTRACK_BASE_URL   e.g. https://your-jobtrack.vercel.app
+ *   JOBTRACK_API_KEY    Bearer token matching JobTrack's JOBTRACK_API_KEY
+ *   GEMINI_API_KEY      Google Gemini API key for Search Grounding + scoring/tailoring
+ *
+ * Optional env vars:
+ *   BLOB_READ_WRITE_TOKEN   Vercel Blob token to upload & attach tailored PDF resumes
+ *   MAX_JOBS_PER_RUN        Max new jobs to log per run (default: 5)
+ *   MIN_FIT_SCORE           Minimum AI fit score 0-100 to queue (default: 70)
+ */
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// Load local .env if present (no-op in GitHub Actions)
+function loadLocalEnv() {
+  const envPath = path.resolve(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) process.env[key] = val;
+  }
+}
+
+loadLocalEnv();
+
+const cliArgs = process.argv.slice(2);
+const DRY_RUN = cliArgs.includes("--dry-run") || process.env.DRY_RUN === "true";
+const maxIdx = cliArgs.indexOf("--max");
+const MAX_JOBS = Number(
+  (maxIdx !== -1 ? cliArgs[maxIdx + 1] : null) ||
+    process.env.MAX_JOBS_PER_RUN ||
+    5,
+);
+const MIN_FIT_SCORE = Number(process.env.MIN_FIT_SCORE || 70);
+
+const BASE_URL = (process.env.JOBTRACK_BASE_URL || "http://localhost:3000")
+  .trim()
+  .replace(/\/+$/, "");
+const API_KEY = process.env.JOBTRACK_API_KEY?.trim();
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
+const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+
+// Public Greenhouse boards for top Israeli & remote-friendly tech companies
+const GREENHOUSE_BOARDS = [
+  { slug: "monday", company: "Monday.com" },
+  { slug: "wix", company: "Wix" },
+  { slug: "appsflyer", company: "AppsFlyer" },
+  { slug: "gongio", company: "Gong" },
+  { slug: "snyk", company: "Snyk" },
+  { slug: "melio", company: "Melio" },
+  { slug: "fiverr", company: "Fiverr" },
+  { slug: "riskified", company: "Riskified" },
+  { slug: "payoneer", company: "Payoneer" },
+  { slug: "sentinelone", company: "SentinelOne" },
+  { slug: "torq", company: "Torq" },
+  { slug: "cyera", company: "Cyera" },
+  { slug: "redis", company: "Redis" },
+  { slug: "vercel", company: "Vercel" },
+  { slug: "stripe", company: "Stripe" },
+];
+
+const INCLUDE_ROLE_RE =
+  /\b(devops|dev\s*ops|infrastructure|infra|sre|site\s*reliability|platform|automation|full[\s-]?stack|fullstack|frontend|front[\s-]?end|backend|back[\s-]?end|software\s+engineer|software\s+developer|web\s+developer|react|next\.?js|node\.?js|python)\b/i;
+
+const EXCLUDE_ROLE_RE =
+  /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|head\s+of|architect|intern|internship|student|unpaid|sales|marketing|recruiter|hr|finance|account\s+executive|customer\s+success|security\s+clearance)\b/i;
+
+const INCLUDE_LOCATION_RE =
+  /\b(israel|tel[\s-]?aviv|ramat[\s-]?gan|herzliya|petah[\s-]?tikva|ra'?anana|kfar[\s-]?saba|netanya|hod[\s-]?hasharon|givatayim|holon|rishon|rehovot|modiin|center|central|sharon|remote)\b/i;
+
+function slugify(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+function normalizeKey(company, position) {
+  return `${String(company || "").trim().toLowerCase()}::${String(position || "").trim().toLowerCase()}`;
+}
+
+async function fetchJson(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} for ${url}`);
+  }
+  return res.json();
+}
+
+async function fetchExistingApplications() {
+  if (!API_KEY) {
+    console.warn("JOBTRACK_API_KEY not set — skipping existing-app deduplication.");
+    return { urls: new Set(), keys: new Set() };
+  }
+  const data = await fetchJson(`${BASE_URL}/api/v1/applications?limit=500`, {
+    headers: { Authorization: `Bearer ${API_KEY}` },
+  });
+  const urls = new Set();
+  const keys = new Set();
+  for (const app of data.applications || []) {
+    if (app.url) urls.add(app.url.trim().toLowerCase());
+    keys.add(normalizeKey(app.company, app.position));
+  }
+  return { urls, keys };
+}
+
+async function discoverFromGreenhouse() {
+  const results = [];
+  await Promise.all(
+    GREENHOUSE_BOARDS.map(async ({ slug, company }) => {
+      try {
+        const data = await fetchJson(
+          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`,
+        );
+        for (const job of data.jobs || []) {
+          const title = job.title || "";
+          const location = job.location?.name || "";
+          if (!INCLUDE_ROLE_RE.test(title)) continue;
+          if (EXCLUDE_ROLE_RE.test(title)) continue;
+          if (!INCLUDE_LOCATION_RE.test(location)) continue;
+
+          // Exclude non-Israel remote roles unless explicitly Israel/EMEA/Global
+          if (
+            /\bremote\b/i.test(location) &&
+            /\b(us|usa|united states|canada|americas|latam|apac|uk only)\b/i.test(
+              location,
+            ) &&
+            !/\b(israel|emea|global|worldwide|anywhere)\b/i.test(location)
+          ) {
+            continue;
+          }
+
+          const plainDesc = String(job.content || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 2200);
+
+          results.push({
+            company,
+            position: title.trim(),
+            location: location.trim() || "Central Israel",
+            url: job.absolute_url,
+            jobSource: "Greenhouse",
+            description: plainDesc,
+          });
+        }
+      } catch {
+        // Silently skip boards that are unavailable or moved
+      }
+    }),
+  );
+  return results;
+}
+
+async function discoverFromRemotive() {
+  const results = [];
+  for (const category of ["software-dev", "devops"]) {
+    try {
+      const data = await fetchJson(
+        `https://remotive.com/api/remote-jobs?category=${category}&limit=30`,
+      );
+      for (const job of data.jobs || []) {
+        const title = job.title || "";
+        const location = job.candidate_required_location || "Remote";
+        if (!INCLUDE_ROLE_RE.test(title)) continue;
+        if (EXCLUDE_ROLE_RE.test(title)) continue;
+        if (
+          !/\b(worldwide|anywhere|emea|europe|israel|global)\b/i.test(location)
+        ) {
+          continue;
+        }
+        results.push({
+          company: job.company_name || "Unknown",
+          position: title.trim(),
+          location: `Remote (${location.trim()})`,
+          url: job.url,
+          jobSource: "Remotive",
+          description: String(job.description || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 2000),
+        });
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+  return results;
+}
+
+async function callGemini(body) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
+  }
+  const json = await res.json();
+  const parts = json?.candidates?.[0]?.content?.parts || [];
+  return parts.map((p) => p.text || "").join("\n").trim();
+}
+
+async function discoverFromGeminiSearch() {
+  if (!GEMINI_API_KEY) return [];
+  try {
+    const prompt = `Search for currently open Junior or Entry-Level (0-2 years experience) DevOps Engineer, Infrastructure Automation Engineer, or Full-Stack Software Engineer (TypeScript/React/Next.js/Node.js/Python) job openings in Central Israel (Tel-Aviv, Ramat Gan, Herzliya, Petah Tikva, Ra'anana) or Remote Israel.
+
+Return ONLY a raw JSON array (no markdown fences) of up to 8 real, verified job postings with exact keys:
+[
+  {
+    "company": "string",
+    "position": "string",
+    "location": "string",
+    "url": "https://...",
+    "jobSource": "Web Search",
+    "description": "2-4 sentence summary of stack & requirements from the posting"
+  }
+]
+Only include postings with real, direct http(s) career/job URLs you actually found via search. Do NOT invent URLs.`;
+
+    const raw = await callGemini({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+    });
+
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const match = cleaned.match(/\[[\s\S]*\]/);
+    if (!match) return [];
+    const parsed = JSON.parse(match[0]);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (j) =>
+        j &&
+        typeof j.company === "string" &&
+        typeof j.position === "string" &&
+        typeof j.url === "string" &&
+        /^https?:\/\//i.test(j.url) &&
+        !EXCLUDE_ROLE_RE.test(j.position),
+    );
+  } catch (err) {
+    console.warn("Gemini Google Search discovery failed:", err.message);
+    return [];
+  }
+}
+
+async function scoreAndTailorCandidates(candidates, masterResume) {
+  if (candidates.length === 0) return [];
+  if (!GEMINI_API_KEY) {
+    return candidates.slice(0, MAX_JOBS).map((c) => ({
+      ...c,
+      fitScore: 75,
+      track: /\b(devops|infra|sre|platform|automation)\b/i.test(c.position)
+        ? "devops"
+        : "fullstack",
+      whyFit: "Matched target keywords and location criteria.",
+      tailoredSummary: null,
+    }));
+  }
+
+  const prompt = `You are a career assistant evaluating job postings for Fredi Bulshtein.
+
+VERIFIED CANDIDATE RESUME (STRICT TRUTH — NEVER FABRICATE SKILLS, TITLES, OR METRICS):
+${JSON.stringify(
+  {
+    skills: masterResume.skills,
+    experience: masterResume.experience,
+    projects: masterResume.projects,
+    education: masterResume.education,
+  },
+  null,
+  2,
+)}
+
+PRIORITY TRACKS:
+- Primary emphasis: "devops" (DevOps / Infrastructure Automation) and "fullstack" (Full-Stack TypeScript/React/Next.js/Node.js/PostgreSQL)
+- Secondary: "backend" and "frontend"
+- Target level: Junior / Entry-Level (0-2 years, including ~1 year at E&A Financial Systems with 3+ months in DevOps).
+
+CANDIDATE JOB POSTINGS:
+${JSON.stringify(
+  candidates.map((c, idx) => ({
+    index: idx,
+    company: c.company,
+    position: c.position,
+    location: c.location,
+    url: c.url,
+    description: (c.description || "").slice(0, 900),
+  })),
+  null,
+  2,
+)}
+
+For each posting, evaluate fit strictly based on Fredi's verified background.
+Return a JSON array of objects with:
+- "index": number (matching input index)
+- "fitScore": integer 0-100 (penalize heavily if requires 4+ years experience or unrelated stack)
+- "track": one of "devops", "fullstack", "backend", "frontend"
+- "whyFit": concise 1-2 sentence explanation of why this matches (or doesn't)
+- "tailoredSummary": a tailored 2-3 sentence resume Summary strictly using ONLY verified facts from Fredi's resume above, highlighting the skills that match this specific role.`;
+
+  const raw = await callGemini({
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+    },
+  });
+
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed)) return [];
+
+  return parsed
+    .filter(
+      (item) =>
+        typeof item.index === "number" &&
+        candidates[item.index] &&
+        Number(item.fitScore) >= MIN_FIT_SCORE,
+    )
+    .sort((a, b) => Number(b.fitScore) - Number(a.fitScore))
+    .slice(0, MAX_JOBS)
+    .map((item) => ({
+      ...candidates[item.index],
+      fitScore: Number(item.fitScore),
+      track: ["devops", "fullstack", "backend", "frontend"].includes(item.track)
+        ? item.track
+        : "fullstack",
+      whyFit: String(item.whyFit || ""),
+      tailoredSummary:
+        typeof item.tailoredSummary === "string" && item.tailoredSummary.trim()
+          ? item.tailoredSummary.trim()
+          : null,
+    }));
+}
+
+async function uploadPdfToVercelBlob(pdfPath) {
+  if (!BLOB_TOKEN) return null;
+  try {
+    const { put } = await import("@vercel/blob");
+    const fileBuffer = fs.readFileSync(pdfPath);
+    const filename = `resumes/${crypto.randomUUID()}-${path.basename(pdfPath)}`;
+    const blob = await put(filename, fileBuffer, {
+      access: "public",
+      contentType: "application/pdf",
+      token: BLOB_TOKEN,
+    });
+    return blob.url;
+  } catch (err) {
+    console.warn("Vercel Blob upload skipped/failed:", err.message);
+    return null;
+  }
+}
+
+function generateTailoredPdf(job) {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const fileName = `${dateStamp}_${slugify(job.company)}_${slugify(job.position)}.pdf`;
+  const outPath = path.resolve(process.cwd(), "agent/resumes", fileName);
+
+  const cmdArgs = [
+    path.resolve(process.cwd(), "agent/render-resume.mjs"),
+    "--track",
+    job.track,
+    "--out",
+    outPath,
+  ];
+
+  let tmpOverride = null;
+  if (job.tailoredSummary) {
+    tmpOverride = path.join(
+      os.tmpdir(),
+      `jobtrack-override-${crypto.randomUUID()}.json`,
+    );
+    fs.writeFileSync(
+      tmpOverride,
+      JSON.stringify({ summary: job.tailoredSummary }, null, 2),
+      "utf8",
+    );
+    cmdArgs.push("--override", tmpOverride);
+  }
+
+  try {
+    execFileSync(process.execPath, cmdArgs, { stdio: "pipe" });
+  } finally {
+    if (tmpOverride && fs.existsSync(tmpOverride)) {
+      fs.unlinkSync(tmpOverride);
+    }
+  }
+
+  return { outPath, fileName };
+}
+
+async function logApplicationToJobTrack(job, resumeUrl, resumeFileName) {
+  const notesLines = [
+    `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
+    job.whyFit,
+    `Tailored Resume: ${resumeFileName}`,
+  ].filter(Boolean);
+
+  return fetchJson(`${BASE_URL}/api/v1/applications`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      company: job.company,
+      position: job.position,
+      location: job.location,
+      status: "To Apply",
+      url: job.url,
+      resumeUrl: resumeUrl || null,
+      jobSource: job.jobSource || "AI Agent",
+      notes: notesLines.join("\n"),
+      skipIfDuplicate: true,
+      notify: false,
+    }),
+  });
+}
+
+async function sendDigestNotification(createdJobs) {
+  if (!API_KEY || createdJobs.length === 0) return;
+  const lines = createdJobs.map(
+    (j, i) =>
+      `${i + 1}. ${j.company} — ${j.position} (${j.location}) [${j.fitScore}/100]`,
+  );
+  await fetchJson(`${BASE_URL}/api/v1/notify`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      title: `JobTrack: ${createdJobs.length} new job${createdJobs.length === 1 ? "" : "s"} ready to apply`,
+      message: `${lines.join("\n")}\n\nTailored 1-page PDFs are attached in JobTrack under "To Apply".`,
+      url: BASE_URL,
+    }),
+  });
+}
+
+async function main() {
+  const masterPath = path.resolve(process.cwd(), "agent/master-resume.json");
+  if (!fs.existsSync(masterPath)) {
+    throw new Error(
+      "Missing agent/master-resume.json. Provide it locally or via MASTER_RESUME_JSON_B64 secret.",
+    );
+  }
+  const masterResume = JSON.parse(fs.readFileSync(masterPath, "utf8"));
+
+  console.log(
+    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${MIN_FIT_SCORE})`,
+  );
+
+  const existing = await fetchExistingApplications();
+  console.log(
+    `[JobTrack Agent] Loaded ${existing.keys.size} existing applications for deduplication.`,
+  );
+
+  const [ghJobs, remotiveJobs, searchJobs] = await Promise.all([
+    discoverFromGreenhouse(),
+    discoverFromRemotive(),
+    discoverFromGeminiSearch(),
+  ]);
+
+  console.log(
+    `[JobTrack Agent] Raw candidates — Greenhouse: ${ghJobs.length}, Remotive: ${remotiveJobs.length}, Gemini Search: ${searchJobs.length}`,
+  );
+
+  // Deduplicate across sources & against existing JobTrack entries
+  const seenUrls = new Set(existing.urls);
+  const seenKeys = new Set(existing.keys);
+  const freshCandidates = [];
+
+  for (const job of [...searchJobs, ...ghJobs, ...remotiveJobs]) {
+    const normUrl = String(job.url || "").trim().toLowerCase();
+    const normKey = normalizeKey(job.company, job.position);
+    if (!normUrl || seenUrls.has(normUrl) || seenKeys.has(normKey)) continue;
+    seenUrls.add(normUrl);
+    seenKeys.add(normKey);
+    freshCandidates.push(job);
+  }
+
+  console.log(
+    `[JobTrack Agent] Fresh deduplicated candidates: ${freshCandidates.length}`,
+  );
+
+  if (freshCandidates.length === 0) {
+    console.log("[JobTrack Agent] No new matching jobs found today.");
+    return;
+  }
+
+  // Evaluate top 25 candidates with Gemini
+  const rankedMatches = await scoreAndTailorCandidates(
+    freshCandidates.slice(0, 25),
+    masterResume,
+  );
+
+  console.log(
+    `[JobTrack Agent] Selected ${rankedMatches.length} high-fit matches (score >= ${MIN_FIT_SCORE}).`,
+  );
+
+  const createdJobs = [];
+
+  for (const job of rankedMatches) {
+    const { outPath, fileName } = generateTailoredPdf(job);
+    console.log(
+      `  • [${job.fitScore}] ${job.company} — ${job.position} (${job.track}) → ${fileName}`,
+    );
+
+    if (DRY_RUN) {
+      createdJobs.push(job);
+      continue;
+    }
+
+    if (!API_KEY) {
+      throw new Error("JOBTRACK_API_KEY is required for non-dry-run mode.");
+    }
+
+    const pdfExists = fs.existsSync(outPath);
+    const resumeUrl = pdfExists ? await uploadPdfToVercelBlob(outPath) : null;
+    const res = await logApplicationToJobTrack(job, resumeUrl, fileName);
+    if (res.created) {
+      createdJobs.push(job);
+    }
+  }
+
+  if (!DRY_RUN && createdJobs.length > 0) {
+    await sendDigestNotification(createdJobs);
+    console.log(
+      `[JobTrack Agent] Logged ${createdJobs.length} applications and sent phone summary notification.`,
+    );
+  } else if (DRY_RUN) {
+    console.log(
+      `[JobTrack Agent] Dry run complete — generated ${createdJobs.length} PDF(s) in agent/resumes/ without modifying JobTrack.`,
+    );
+  }
+}
+
+main().catch((err) => {
+  console.error("[JobTrack Agent] Fatal error:", err);
+  process.exit(1);
+});
