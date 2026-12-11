@@ -2,8 +2,10 @@ name: Daily JobTrack Discovery Agent
 
 on:
   schedule:
-    # 06:00 UTC (~9:00 AM Israel time)
-    - cron: "0 6 * * *"
+    # 08:17 UTC (~10:17 AM IST / 11:17 AM IDT) — IL/EU morning postings
+    - cron: "17 8 * * *"
+    # 16:23 UTC (~18:23 IST / 19:23 IDT) — IL afternoon + US morning postings
+    - cron: "23 16 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
