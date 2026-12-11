@@ -457,24 +457,32 @@ async function logApplicationToJobTrack(job, resumeUrl, resumeFileName) {
   });
 }
 
-async function sendDigestNotification(createdJobs) {
+async function sendJobAlertNotifications(createdJobs) {
   if (!API_KEY || createdJobs.length === 0) return;
-  const lines = createdJobs.map(
-    (j, i) =>
-      `${i + 1}. ${j.company} — ${j.position} (${j.location}) [${j.fitScore}/100]`,
-  );
-  await fetchJson(`${BASE_URL}/api/v1/notify`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      title: `JobTrack: ${createdJobs.length} new job${createdJobs.length === 1 ? "" : "s"} ready to apply`,
-      message: `${lines.join("\n")}\n\nTailored 1-page PDFs are attached in JobTrack under "To Apply".`,
-      url: BASE_URL,
-    }),
-  });
+  for (const job of createdJobs) {
+    const details = [
+      `📍 ${job.location}`,
+      `🎯 Match: ${job.fitScore}/100 (${String(job.track || "fullstack").toUpperCase()})`,
+    ];
+    if (job.whyFit) {
+      details.push("", job.whyFit);
+    }
+
+    await fetchJson(`${BASE_URL}/api/v1/notify`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        title: `${job.company} — ${job.position}`,
+        message: details.join("\n"),
+        applicationId: job.applicationId || null,
+        jobUrl: job.url || null,
+        resumeUrl: job.resumeUrl || null,
+      }),
+    });
+  }
 }
 
 async function main() {
@@ -559,14 +567,18 @@ async function main() {
     const resumeUrl = pdfExists ? await uploadPdfToVercelBlob(outPath) : null;
     const res = await logApplicationToJobTrack(job, resumeUrl, fileName);
     if (res.created) {
-      createdJobs.push(job);
+      createdJobs.push({
+        ...job,
+        applicationId: res.application?.id || null,
+        resumeUrl: resumeUrl || null,
+      });
     }
   }
 
   if (!DRY_RUN && createdJobs.length > 0) {
-    await sendDigestNotification(createdJobs);
+    await sendJobAlertNotifications(createdJobs);
     console.log(
-      `[JobTrack Agent] Logged ${createdJobs.length} applications and sent phone summary notification.`,
+      `[JobTrack Agent] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
     );
   } else if (DRY_RUN) {
     console.log(
