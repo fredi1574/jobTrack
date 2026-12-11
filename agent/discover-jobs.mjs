@@ -63,6 +63,7 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
 const GEMINI_MODEL = (
   process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
 ).trim();
+const ENABLE_GEMINI_SEARCH = process.env.ENABLE_GEMINI_SEARCH === "true";
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN?.trim();
 
 // Public Greenhouse boards for top Israeli & remote-friendly tech companies
@@ -80,8 +81,49 @@ const GREENHOUSE_BOARDS = [
   { slug: "torq", company: "Torq" },
   { slug: "cyera", company: "Cyera" },
   { slug: "redis", company: "Redis" },
+  { slug: "jfrog", company: "JFrog" },
+  { slug: "fireblocks", company: "Fireblocks" },
+  { slug: "hibob", company: "HiBob" },
+  { slug: "honeybook", company: "HoneyBook" },
+  { slug: "lusha", company: "Lusha" },
+  { slug: "starkware", company: "StarkWare" },
+  { slug: "elementor", company: "Elementor" },
+  { slug: "taboola", company: "Taboola" },
+  { slug: "pagaya", company: "Pagaya" },
+  { slug: "similarweb", company: "Similarweb" },
   { slug: "vercel", company: "Vercel" },
+  { slug: "cloudflare", company: "Cloudflare" },
+  { slug: "datadog", company: "Datadog" },
   { slug: "stripe", company: "Stripe" },
+];
+
+// Public Lever boards (free JSON API)
+const LEVER_BOARDS = [
+  { slug: "forter", company: "Forter" },
+  { slug: "armis", company: "Armis" },
+  { slug: "orca-security", company: "Orca Security" },
+  { slug: "brightdata", company: "Bright Data" },
+  { slug: "bigid", company: "BigID" },
+  { slug: "island", company: "Island" },
+  { slug: "drata", company: "Drata" },
+  { slug: "tailscale", company: "Tailscale" },
+];
+
+// Public Ashby boards (free JSON API)
+const ASHBY_BOARDS = [
+  { slug: "deel", company: "Deel" },
+  { slug: "wiz", company: "Wiz" },
+  { slug: "supabase", company: "Supabase" },
+  { slug: "posthog", company: "PostHog" },
+  { slug: "linear", company: "Linear" },
+  { slug: "elevenlabs", company: "ElevenLabs" },
+  { slug: "replit", company: "Replit" },
+];
+
+const LINKEDIN_QUERIES = [
+  { keywords: "Junior DevOps Engineer", location: "Israel" },
+  { keywords: "Junior Full Stack Developer", location: "Israel" },
+  { keywords: "Software Engineer React Node", location: "Tel Aviv, Israel" },
 ];
 
 const INCLUDE_ROLE_RE =
@@ -182,6 +224,181 @@ async function discoverFromGreenhouse() {
   return results;
 }
 
+function isEligibleLocation(location) {
+  if (!INCLUDE_LOCATION_RE.test(location)) return false;
+  if (
+    /\bremote\b/i.test(location) &&
+    /\b(us|usa|united states|canada|americas|latam|apac|uk only)\b/i.test(
+      location,
+    ) &&
+    !/\b(israel|emea|global|worldwide|anywhere)\b/i.test(location)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+async function discoverFromLever() {
+  const results = [];
+  await Promise.all(
+    LEVER_BOARDS.map(async ({ slug, company }) => {
+      try {
+        const jobs = await fetchJson(
+          `https://api.lever.co/v0/postings/${slug}?mode=json`,
+        );
+        for (const job of Array.isArray(jobs) ? jobs : []) {
+          const title = job.text || "";
+          const location =
+            job.categories?.location || job.workplaceType || "";
+          if (!INCLUDE_ROLE_RE.test(title)) continue;
+          if (EXCLUDE_ROLE_RE.test(title)) continue;
+          if (!isEligibleLocation(location)) continue;
+
+          const plainDesc = String(job.descriptionPlain || job.description || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 2200);
+
+          results.push({
+            company,
+            position: title.trim(),
+            location: location.trim() || "Central Israel",
+            url: job.hostedUrl || job.applyUrl,
+            jobSource: "Lever",
+            description: plainDesc,
+          });
+        }
+      } catch {
+        // Silently skip unavailable boards
+      }
+    }),
+  );
+  return results;
+}
+
+async function discoverFromAshby() {
+  const results = [];
+  await Promise.all(
+    ASHBY_BOARDS.map(async ({ slug, company }) => {
+      try {
+        const data = await fetchJson(
+          `https://api.ashbyhq.com/posting-api/job-board/${slug}`,
+        );
+        for (const job of data.jobs || []) {
+          const title = job.title || "";
+          const location =
+            job.location ||
+            (job.isRemote ? "Remote (Global)" : "");
+          if (!INCLUDE_ROLE_RE.test(title)) continue;
+          if (EXCLUDE_ROLE_RE.test(title)) continue;
+          if (!isEligibleLocation(location)) continue;
+
+          const plainDesc = String(
+            job.descriptionPlain || job.descriptionHtml || "",
+          )
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 2200);
+
+          results.push({
+            company,
+            position: title.trim(),
+            location: location.trim() || "Remote",
+            url: job.jobUrl || job.applyUrl,
+            jobSource: "Ashby",
+            description: plainDesc,
+          });
+        }
+      } catch {
+        // Silently skip unavailable boards
+      }
+    }),
+  );
+  return results;
+}
+
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Best-effort discovery from LinkedIn's public guest job search cards (past 7 days).
+ * Gracefully returns [] if LinkedIn rate-limits (429/999) or blocks runner IPs.
+ */
+async function discoverFromLinkedIn() {
+  const results = [];
+  for (const { keywords, location } of LINKEDIN_QUERIES) {
+    try {
+      const params = new URLSearchParams({
+        keywords,
+        location,
+        f_TPR: "r604800", // Past 7 days
+        start: "0",
+      });
+      const res = await fetch(
+        `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`,
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml",
+          },
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (!res.ok) continue;
+
+      const html = await res.text();
+      const cardBlocks = html.split(/<li[^>]*>/i).slice(1);
+
+      for (const block of cardBlocks) {
+        const titleMatch = block.match(
+          /base-search-card__title[^>]*>([\s\S]*?)<\/h3>/i,
+        );
+        const companyMatch = block.match(
+          /base-search-card__subtitle[^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i,
+        );
+        const locMatch = block.match(
+          /job-search-card__location[^>]*>([\s\S]*?)<\/span>/i,
+        );
+        const linkMatch = block.match(
+          /href="(https:\/\/[a-z.]*linkedin\.com\/jobs\/view\/[^"?]+)/i,
+        );
+
+        const title = decodeHtmlEntities(titleMatch?.[1] || "");
+        const company = decodeHtmlEntities(companyMatch?.[1] || "");
+        const loc = decodeHtmlEntities(locMatch?.[1] || location);
+        const url = linkMatch?.[1] || "";
+
+        if (!title || !company || !url) continue;
+        if (!INCLUDE_ROLE_RE.test(title)) continue;
+        if (EXCLUDE_ROLE_RE.test(title)) continue;
+
+        results.push({
+          company,
+          position: title,
+          location: loc,
+          url,
+          jobSource: "LinkedIn",
+          description: `${title} at ${company} in ${loc} (discovered via LinkedIn public job search for "${keywords}").`,
+        });
+      }
+    } catch {
+      // Non-fatal: LinkedIn may rate-limit cloud runner IPs
+    }
+  }
+  return results;
+}
+
 async function discoverFromRemotive() {
   const results = [];
   for (const category of ["software-dev", "devops"]) {
@@ -243,7 +460,7 @@ async function callGemini(body) {
 }
 
 async function discoverFromGeminiSearch() {
-  if (!GEMINI_API_KEY) return [];
+  if (!ENABLE_GEMINI_SEARCH || !GEMINI_API_KEY) return [];
   try {
     const prompt = `Search for currently open Junior or Entry-Level (0-2 years experience) DevOps Engineer, Infrastructure Automation Engineer, or Full-Stack Software Engineer (TypeScript/React/Next.js/Node.js/Python) job openings in Central Israel (Tel-Aviv, Ramat Gan, Herzliya, Petah Tikva, Ra'anana) or Remote Israel.
 
@@ -485,6 +702,21 @@ async function sendJobAlertNotifications(createdJobs) {
   }
 }
 
+async function sendEmptyRunNotification({ totalRaw, freshCount }) {
+  if (!API_KEY) return;
+  await fetchJson(`${BASE_URL}/api/v1/notify`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      title: "JobTrack Check Complete — 0 new matches",
+      message: `Checked ${totalRaw} openings (${freshCount} new after deduplication) with minimum score ${MIN_FIT_SCORE}/100.\nNo new high-fit roles matched this run.`,
+    }),
+  });
+}
+
 async function main() {
   const masterPath = path.resolve(process.cwd(), "agent/master-resume.json");
   if (!fs.existsSync(masterPath)) {
@@ -503,14 +735,27 @@ async function main() {
     `[JobTrack Agent] Loaded ${existing.keys.size} existing applications for deduplication.`,
   );
 
-  const [ghJobs, remotiveJobs, searchJobs] = await Promise.all([
-    discoverFromGreenhouse(),
-    discoverFromRemotive(),
-    discoverFromGeminiSearch(),
-  ]);
+  const [ghJobs, leverJobs, ashbyJobs, remotiveJobs, linkedInJobs, searchJobs] =
+    await Promise.all([
+      discoverFromGreenhouse(),
+      discoverFromLever(),
+      discoverFromAshby(),
+      discoverFromRemotive(),
+      discoverFromLinkedIn(),
+      discoverFromGeminiSearch(),
+    ]);
+
+  const allRaw = [
+    ...searchJobs,
+    ...linkedInJobs,
+    ...ghJobs,
+    ...leverJobs,
+    ...ashbyJobs,
+    ...remotiveJobs,
+  ];
 
   console.log(
-    `[JobTrack Agent] Raw candidates — Greenhouse: ${ghJobs.length}, Remotive: ${remotiveJobs.length}, Gemini Search: ${searchJobs.length}`,
+    `[JobTrack Agent] Raw candidates — Greenhouse: ${ghJobs.length}, Lever: ${leverJobs.length}, Ashby: ${ashbyJobs.length}, Remotive: ${remotiveJobs.length}, LinkedIn: ${linkedInJobs.length}, Gemini Search: ${searchJobs.length}`,
   );
 
   // Deduplicate across sources & against existing JobTrack entries
@@ -518,7 +763,7 @@ async function main() {
   const seenKeys = new Set(existing.keys);
   const freshCandidates = [];
 
-  for (const job of [...searchJobs, ...ghJobs, ...remotiveJobs]) {
+  for (const job of allRaw) {
     const normUrl = String(job.url || "").trim().toLowerCase();
     const normKey = normalizeKey(job.company, job.position);
     if (!normUrl || seenUrls.has(normUrl) || seenKeys.has(normKey)) continue;
@@ -533,6 +778,12 @@ async function main() {
 
   if (freshCandidates.length === 0) {
     console.log("[JobTrack Agent] No new matching jobs found today.");
+    if (!DRY_RUN) {
+      await sendEmptyRunNotification({
+        totalRaw: allRaw.length,
+        freshCount: 0,
+      });
+    }
     return;
   }
 
@@ -579,6 +830,14 @@ async function main() {
     await sendJobAlertNotifications(createdJobs);
     console.log(
       `[JobTrack Agent] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
+    );
+  } else if (!DRY_RUN && createdJobs.length === 0) {
+    await sendEmptyRunNotification({
+      totalRaw: allRaw.length,
+      freshCount: freshCandidates.length,
+    });
+    console.log(
+      `[JobTrack Agent] 0 matches >= ${MIN_FIT_SCORE} — sent short summary note to Telegram.`,
     );
   } else if (DRY_RUN) {
     console.log(
