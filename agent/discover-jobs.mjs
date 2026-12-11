@@ -60,6 +60,9 @@ const BASE_URL = (process.env.JOBTRACK_BASE_URL || "http://localhost:3000")
   .replace(/\/+$/, "");
 const API_KEY = process.env.JOBTRACK_API_KEY?.trim();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
+const GEMINI_MODEL = (
+  process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+).trim();
 const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN?.trim();
 
 // Public Greenhouse boards for top Israeli & remote-friendly tech companies
@@ -220,8 +223,7 @@ async function callGemini(body) {
   if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
-  const url =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
