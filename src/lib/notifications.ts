@@ -45,6 +45,10 @@ export function buildJobAlertButtons(params: {
       callback_data: `apply:${params.applicationId}`,
     },
     {
+      text: "📌 Save for Later",
+      callback_data: `save:${params.applicationId}`,
+    },
+    {
       text: "❌ Skip",
       callback_data: `skip:${params.applicationId}`,
     },

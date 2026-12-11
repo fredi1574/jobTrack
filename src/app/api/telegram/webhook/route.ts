@@ -110,7 +110,10 @@ export async function POST(request: NextRequest) {
     const messageId = cb.message.message_id;
     const [action, applicationId] = cb.data.split(":", 2);
 
-    if (!applicationId || (action !== "apply" && action !== "skip")) {
+    if (
+      !applicationId ||
+      (action !== "apply" && action !== "save" && action !== "skip")
+    ) {
       await answerTelegramCallbackQuery(cb.id, "Unknown action.");
       return NextResponse.json({ ok: true });
     }
@@ -179,6 +182,47 @@ export async function POST(request: NextRequest) {
           `Updated in JobTrack on ${formatTodayUtc()}.`,
         ].join("\n"),
         linkRow.length > 0 ? [linkRow] : [],
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === "save") {
+      await prisma.application.update({
+        where: { id: app.id },
+        data: {
+          status: "To Apply",
+          pinned: true,
+          lastStatusChangeDate: new Date(),
+        },
+      });
+
+      await answerTelegramCallbackQuery(cb.id, "📌 Saved & pinned in JobTrack!");
+
+      const appUrl =
+        process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, "") ||
+        "https://job-track-five.vercel.app";
+
+      const linkRow: TelegramInlineButton[] = [];
+      if (app.url) linkRow.push({ text: "🔗 Open Job", url: app.url });
+      if (app.resumeUrl) {
+        linkRow.push({ text: "📄 Tailored CV", url: app.resumeUrl });
+      }
+
+      const actionRow: TelegramInlineButton[] = [
+        { text: "🖥️ Open in JobTrack", url: appUrl },
+        { text: "✅ Mark Applied", callback_data: `apply:${app.id}` },
+      ];
+
+      const locationSuffix = app.location ? ` (${app.location})` : "";
+      await editTelegramMessage(
+        chatId,
+        messageId,
+        [
+          `*📌 Saved for Later — ${escapeTelegramMarkdown(app.company)}*`,
+          `${escapeTelegramMarkdown(app.position)}${escapeTelegramMarkdown(locationSuffix)}`,
+          `Pinned under "To Apply" in JobTrack so you can apply later from the site.`,
+        ].join("\n"),
+        linkRow.length > 0 ? [linkRow, actionRow] : [actionRow],
       );
       return NextResponse.json({ ok: true });
     }
