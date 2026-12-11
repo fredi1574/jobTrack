@@ -1,11 +1,13 @@
 name: Daily JobTrack Discovery Agent
 
 on:
-  schedule:
-    # 08:17 UTC (~10:17 AM IST / 11:17 AM IDT) — IL/EU morning postings
-    - cron: "17 8 * * *"
-    # 16:23 UTC (~18:23 IST / 19:23 IDT) — IL afternoon + US morning postings
-    - cron: "23 16 * * *"
+  # schedule:
+  #   # 08:17 UTC (~10:17 AM IST / 11:17 AM IDT) — IL/EU morning postings
+  #   - cron: "17 8 * * *"
+  #   # 16:23 UTC (~18:23 IST / 19:23 IDT) — IL afternoon + US morning postings
+  #   - cron: "23 16 * * *"
+  # Triggered twice daily (10:00 & 18:00 Asia/Jerusalem) via cron-job.org -> workflow_dispatch API
+  # Note: GitHub fine-grained PAT used by cron-job.org expires 2027-03-11
   workflow_dispatch:
     inputs:
       dry_run:
