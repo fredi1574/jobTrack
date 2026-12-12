@@ -41,6 +41,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -60,6 +61,9 @@ interface SettingsClientProps {
     resumePreferences: ResumePreferences;
     hasGeminiApiKey: boolean;
     geminiApiKeyMasked: string;
+    isOwner: boolean;
+    inviteCodes: string[];
+    appUrl: string;
     isOwnerFallbackEligible: boolean;
     masterResume: unknown;
     telegramBotConfigured: boolean;
@@ -135,6 +139,7 @@ export default function SettingsClient({
       : "",
   );
   const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
 
   const [isCreatingKey, startCreateKey] = useTransition();
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -364,6 +369,19 @@ export default function SettingsClient({
         toast.error(res.error || "Failed to save master resume.");
       }
     });
+  };
+
+  const handleCopyText = async (key: string, text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedInvite(key);
+      toast.success(`${label} copied to clipboard.`);
+      setTimeout(() => {
+        setCopiedInvite((curr) => (curr === key ? null : curr));
+      }, 2500);
+    } catch {
+      toast.error(`Failed to copy ${label.toLowerCase()}.`);
+    }
   };
 
   return (
@@ -857,19 +875,39 @@ export default function SettingsClient({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-muted-foreground text-xs">
-            Get a free key in 10 seconds at{" "}
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noreferrer"
-              className="text-primary inline-flex items-center gap-0.5 font-medium underline underline-offset-2"
-            >
-              Google AI Studio
-              <ExternalLink className="size-3" />
-            </a>
-            .
-          </p>
+          <div className="bg-muted/50 border-border space-y-2 rounded-lg border p-4 text-sm">
+            <p className="font-medium">
+              How to get your free Gemini API key (30 seconds):
+            </p>
+            <ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-xs leading-relaxed sm:text-sm">
+              <li>
+                Open{" "}
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary inline-flex items-center gap-0.5 font-medium underline underline-offset-2"
+                >
+                  Google AI Studio
+                  <ExternalLink className="size-3" />
+                </a>{" "}
+                and sign in with your Google account.
+              </li>
+              <li>
+                Click{" "}
+                <strong className="text-foreground">Create API key</strong>{" "}
+                (free tier — no credit card required).
+              </li>
+              <li>
+                Copy the key (starts with{" "}
+                <code className="bg-background rounded px-1 py-0.5 font-mono text-xs">
+                  AIza...
+                </code>
+                ), paste it below, and click{" "}
+                <strong className="text-foreground">Save Gemini Key</strong>.
+              </li>
+            </ol>
+          </div>
           <form
             onSubmit={handleSaveGeminiKey}
             className="flex flex-col gap-2 sm:flex-row"
@@ -972,6 +1010,157 @@ export default function SettingsClient({
           </form>
         </CardContent>
       </Card>
+
+      {/* Owner-Only Invite Friends Card */}
+      {initialSettings.isOwner && (
+        <Card className="border-primary/30">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <UserPlus className="text-primary size-5" />
+                Invite New Users (Owner Only)
+              </CardTitle>
+              <span className="bg-primary/10 text-primary inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium">
+                Visible only to you
+              </span>
+            </div>
+            <CardDescription>
+              Share a pre-filled invite link with friends so they can sign up,
+              add their own free Gemini key, upload their resume PDF, and
+              receive automated Telegram job alerts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {initialSettings.inviteCodes.length === 0 ? (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+                <strong>No invite codes configured yet.</strong> Signups are
+                currently open to anyone. To require an invite code, add{" "}
+                <code className="bg-background/70 rounded px-1 py-0.5 font-mono">
+                  INVITE_CODES
+                </code>{" "}
+                (comma-separated, e.g.{" "}
+                <code className="bg-background/70 rounded px-1 py-0.5 font-mono">
+                  FRIENDS2026,VIP-BETA
+                </code>
+                ) in Vercel → Project Settings → Environment Variables and
+                redeploy.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium">Active Invite Links:</p>
+                {initialSettings.inviteCodes.map((code) => {
+                  const inviteUrl = `${initialSettings.appUrl}/register?invite=${encodeURIComponent(code)}`;
+                  const botMention = initialSettings.telegramBotUsername
+                    ? `@${initialSettings.telegramBotUsername}`
+                    : "the JobTrack Telegram bot";
+                  const inviteMessage = [
+                    `Hey! You're invited to JobTrack (AI job discovery + tailored PDF resumes + Telegram alerts):`,
+                    inviteUrl,
+                    "",
+                    "Quick 2-minute setup after signing up (on /settings):",
+                    `1. Connect Telegram: open ${botMention}, tap Start, copy your numeric Chat ID, and save it.`,
+                    "2. Get a free Gemini API key at https://aistudio.google.com/apikey and save it.",
+                    "3. Upload your resume PDF (auto-parsed by AI) and optionally customize your target roles/locations.",
+                    "4. Use /minscore and /resume in Telegram anytime to tweak match score & resume preferences!",
+                  ].join("\n");
+
+                  return (
+                    <div
+                      key={code}
+                      className="border-border flex flex-col justify-between gap-2 rounded-lg border p-3 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold">
+                          Code:{" "}
+                          <code className="bg-muted rounded px-1.5 py-0.5 font-mono">
+                            {code}
+                          </code>
+                        </p>
+                        <p className="text-muted-foreground mt-0.5 truncate font-mono text-[11px]">
+                          {inviteUrl}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            handleCopyText(`link:${code}`, inviteUrl, "Invite link")
+                          }
+                        >
+                          {copiedInvite === `link:${code}` ? (
+                            <>
+                              <Check className="size-3.5 text-emerald-600" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3.5" />
+                              Copy Link
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            handleCopyText(
+                              `msg:${code}`,
+                              inviteMessage,
+                              "Invite message",
+                            )
+                          }
+                        >
+                          {copiedInvite === `msg:${code}` ? (
+                            <>
+                              <Check className="size-3.5" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Send className="size-3.5" />
+                              Copy Invite Message
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="bg-muted/50 border-border space-y-1.5 rounded-lg border p-3.5 text-xs">
+              <p className="font-medium">
+                Checklist for multi-user agent runs (one-time owner setup):
+              </p>
+              <ol className="text-muted-foreground list-decimal space-y-1 pl-4">
+                <li>
+                  Set{" "}
+                  <code className="bg-background rounded px-1 py-0.5 font-mono">
+                    JOBTRACK_RUNNER_SECRET
+                  </code>{" "}
+                  to the same 64-char random hex string in both Vercel Env Vars
+                  and GitHub Actions Secrets.
+                </li>
+                <li>
+                  Upload or paste your own{" "}
+                  <strong className="text-foreground">Master Resume</strong>{" "}
+                  above so your account is included in multi-user runs.
+                </li>
+                <li>
+                  To revoke or rotate invites, edit{" "}
+                  <code className="bg-background rounded px-1 py-0.5 font-mono">
+                    INVITE_CODES
+                  </code>{" "}
+                  in Vercel and redeploy.
+                </li>
+              </ol>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quick Start Card */}
       <Card>

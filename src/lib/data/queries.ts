@@ -71,9 +71,19 @@ export async function getCurrentUserAgentSettings() {
     ? decryptSecret(user.geminiApiKeyEncrypted)
     : null;
   const ownerId = process.env.JOBTRACK_AGENT_USER_ID?.trim();
+  const isOwner = Boolean(ownerId && userId === ownerId);
   const isOwnerFallbackEligible = Boolean(
-    ownerId && userId === ownerId && process.env.GEMINI_API_KEY?.trim(),
+    isOwner && process.env.GEMINI_API_KEY?.trim(),
   );
+  const inviteCodes = isOwner
+    ? (process.env.INVITE_CODES?.trim() || "")
+        .split(",")
+        .map((c) => c.trim())
+        .filter(Boolean)
+    : [];
+  const appUrl =
+    process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, "") ||
+    "https://job-track-five.vercel.app";
 
   return {
     telegramChatId: user?.telegramChatId ?? "",
@@ -83,6 +93,9 @@ export async function getCurrentUserAgentSettings() {
     geminiApiKeyMasked: decryptedGeminiKey
       ? maskApiKey(decryptedGeminiKey)
       : "",
+    isOwner,
+    inviteCodes,
+    appUrl,
     isOwnerFallbackEligible,
     masterResume: user?.masterResume ?? null,
     telegramBotConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
