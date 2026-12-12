@@ -134,7 +134,7 @@ export default function EditContactModal({
               rows={4}
             />
           </div>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
             {isPending ? "Saving..." : "Save Changes"}
           </Button>
         </form>

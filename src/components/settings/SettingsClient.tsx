@@ -551,8 +551,12 @@ export default function SettingsClient({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button type="submit" disabled={isSavingNotif}>
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+              <Button
+                type="submit"
+                disabled={isSavingNotif}
+                className="w-full sm:w-auto"
+              >
                 {isSavingNotif ? "Saving..." : "Save Telegram Settings"}
               </Button>
               <Button
@@ -560,6 +564,7 @@ export default function SettingsClient({
                 variant="outline"
                 disabled={isTestingNotif || !savedChatId}
                 onClick={handleTestNotification}
+                className="w-full sm:w-auto"
                 title={
                   !savedChatId
                     ? "Save your Telegram Chat ID first"
@@ -651,9 +656,13 @@ export default function SettingsClient({
               value={geminiApiKeyInput}
               onChange={(e) => setGeminiApiKeyInput(e.target.value)}
               disabled={isSavingGemini}
-              className="flex-1 font-mono text-xs"
+              className="flex-1 font-mono text-base sm:text-xs"
             />
-            <Button type="submit" disabled={isSavingGemini}>
+            <Button
+              type="submit"
+              disabled={isSavingGemini}
+              className="w-full sm:w-auto"
+            >
               {isSavingGemini ? "Saving..." : "Save Gemini Key"}
             </Button>
             {hasGeminiApiKey && (
@@ -662,7 +671,7 @@ export default function SettingsClient({
                 variant="outline"
                 disabled={isSavingGemini}
                 onClick={handleRemoveGeminiKey}
-                className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                className="w-full text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 sm:w-auto dark:text-rose-400"
               >
                 <Trash2 className="size-3.5" />
                 Remove
@@ -733,7 +742,11 @@ export default function SettingsClient({
                 className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 font-mono text-xs shadow-xs focus-visible:ring-1 focus-visible:outline-none"
               />
             </div>
-            <Button type="submit" disabled={isSavingMasterResume}>
+            <Button
+              type="submit"
+              disabled={isSavingMasterResume}
+              className="w-full sm:w-auto"
+            >
               {isSavingMasterResume ? "Saving..." : "Save Master Resume JSON"}
             </Button>
           </form>
@@ -767,7 +780,7 @@ export default function SettingsClient({
                   onChange={(e) =>
                     setPreferredTrack(e.target.value as ResumeTrack)
                   }
-                  className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+                  className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-10 w-full rounded-md border px-3 py-1 text-base shadow-xs focus-visible:ring-1 focus-visible:outline-none sm:h-9 sm:text-sm"
                 >
                   {RESUME_TRACKS.map((track) => (
                     <option key={track} value={track}>
@@ -840,7 +853,7 @@ export default function SettingsClient({
                 placeholder='e.g. "Emphasize Docker & CI/CD automation, keep summary under 2 sentences."'
                 value={tailoringNote}
                 onChange={(e) => setTailoringNote(e.target.value)}
-                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-base shadow-xs focus-visible:ring-1 focus-visible:outline-none sm:text-sm"
               />
             </div>
 
@@ -891,8 +904,12 @@ export default function SettingsClient({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button type="submit" disabled={isSavingResume}>
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+              <Button
+                type="submit"
+                disabled={isSavingResume}
+                className="w-full sm:w-auto"
+              >
                 {isSavingResume ? "Saving..." : "Save Resume Preferences"}
               </Button>
               <Button
@@ -900,6 +917,7 @@ export default function SettingsClient({
                 variant="outline"
                 disabled={isSavingResume}
                 onClick={handleResetResumePreferences}
+                className="w-full sm:w-auto"
               >
                 <RotateCcw className="size-3.5" />
                 Reset Defaults
@@ -1062,10 +1080,10 @@ export default function SettingsClient({
 
       {/* Advanced / Developer API (Collapsed by default) */}
       <details className="group border-border bg-card rounded-xl border shadow-xs">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 select-none">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="text-muted-foreground size-4" />
-            <div>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 select-none sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <KeyRound className="text-muted-foreground size-4 shrink-0" />
+            <div className="min-w-0">
               <p className="text-sm font-semibold">
                 Advanced / Developer API
               </p>
@@ -1077,7 +1095,7 @@ export default function SettingsClient({
           </div>
           <ChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-open:rotate-180" />
         </summary>
-        <div className="border-border space-y-6 border-t p-6">
+        <div className="border-border space-y-5 border-t p-3.5 sm:space-y-6 sm:p-6">
           {/* API Keys Card */}
           <Card>
             <CardHeader>
@@ -1114,7 +1132,7 @@ export default function SettingsClient({
                     Save this API key now — for security, it will never be
                     displayed again:
                   </p>
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
                     <code className="bg-background border-border flex-1 overflow-x-auto rounded-md border px-2.5 py-1.5 font-mono text-xs">
                       {newlyCreatedKey}
                     </code>
@@ -1123,6 +1141,7 @@ export default function SettingsClient({
                       variant="outline"
                       size="sm"
                       onClick={handleCopyKey}
+                      className="w-full shrink-0 sm:w-auto"
                     >
                       {copiedKey ? (
                         <>

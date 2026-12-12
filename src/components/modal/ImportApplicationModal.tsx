@@ -11,14 +11,18 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 
-export default function ImportApplicationModal() {
+export default function ImportApplicationModal({
+  className,
+}: {
+  className?: string;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const handleSuccess = useCallback(() => setIsOpen(false), []);
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="default">
+        <Button variant="outline" className={className}>
           <Upload className="h-4 w-4" />
           Import
         </Button>

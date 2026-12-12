@@ -131,19 +131,35 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html,
+  body {
+    overflow-x: clip;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     background-image:
       linear-gradient(var(--grid-line-color) 1px, transparent 1px),
       linear-gradient(90deg, var(--grid-line-color) 1px, transparent 1px);
     background-size: 24px 24px;
-    background-attachment: fixed;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (min-width: 768px) {
+    body {
+      background-attachment: fixed;
+    }
   }
 }
 
 @layer utilities {
   .flex-center-screen {
-    @apply flex min-h-screen items-center justify-center;
+    @apply flex min-h-dvh items-center justify-center;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
   .sr-only {
     position: absolute;

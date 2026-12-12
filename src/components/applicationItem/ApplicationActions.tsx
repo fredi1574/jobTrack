@@ -30,7 +30,7 @@ export default function ApplicationActions({
   };
 
   return (
-    <div className="hidden shrink-0 items-center md:flex">
+    <div className="hidden shrink-0 items-center sm:flex">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

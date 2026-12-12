@@ -1,6 +1,8 @@
 "use client";
+import MobileBottomNav from "@/components/header/MobileBottomNav";
 import MobileHeader from "@/components/header/MobileHeader";
 import Sidebar from "@/components/Sidebar";
+import { cn } from "@/lib/utils";
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import React from "react";
@@ -15,19 +17,28 @@ export default function LayoutClient({ children }: LayoutClientProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
 
-  const shouldShowSidebar = session && !NO_SIDEBAR_PAGES.includes(pathname);
+  const shouldShowSidebar = Boolean(
+    session && !NO_SIDEBAR_PAGES.includes(pathname),
+  );
 
   if (pathname === "/" && !session) {
     return <>{children}</>;
   }
 
   return (
-    <div className="flex">
+    <div className="flex min-h-dvh w-full">
       {shouldShowSidebar && <Sidebar />}
-      <main className="flex-1">
-        <MobileHeader />
+      <main
+        className={cn(
+          "min-w-0 flex-1",
+          shouldShowSidebar &&
+            "pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0",
+        )}
+      >
+        {shouldShowSidebar && <MobileHeader />}
         {children}
       </main>
+      {shouldShowSidebar && <MobileBottomNav />}
     </div>
   );
 }

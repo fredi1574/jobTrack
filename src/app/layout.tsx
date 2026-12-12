@@ -1,10 +1,20 @@
 import LayoutClient from "@/components/LayoutClient";
 import SessionWrapper from "@/components/SessionWrapper";
 import ThemeProvider from "@/components/ThemeProvider";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import React from "react";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f8fc" },
+    { media: "(prefers-color-scheme: dark)", color: "#151828" },
+  ],
+};
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,8 +29,21 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Job Application Tracker",
   description: "Track your job applications easily",
+  applicationName: "JobTrack",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "JobTrack",
+  },
   icons: {
-    icon: "/favicon.svg",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 

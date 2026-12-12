@@ -15,12 +15,13 @@ export default function ApplicationNumbers({
   applications: Application[];
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-4 lg:grid-cols-7">
       {statusesToDisplay.map((status) => (
         <StatisticCard
           key={status}
           applications={applications}
           status={status}
+          className={status === "Total" ? "col-span-2 md:col-span-1" : undefined}
           icon={
             status === "Total" ? (
               <FileStack className="size-4" />

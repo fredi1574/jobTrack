@@ -20,7 +20,7 @@ export default function DashboardHeader({
   scheduleAlertCount,
 }: DashboardHeaderProps) {
   return (
-    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="mb-5 flex flex-col gap-3.5 md:mb-6 md:flex-row md:items-center md:justify-between md:gap-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
           Job Applications
@@ -30,8 +30,62 @@ export default function DashboardHeader({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Table / Kanban View Toggle */}
+      {/* Mobile Primary + Secondary Action Rows (< md) */}
+      <div className="flex flex-col gap-2 md:hidden">
+        <div className="flex items-center gap-2">
+          <AddApplication className="h-10 flex-1" />
+          <DrawerTrigger asChild>
+            <Button variant="outline" className="relative h-10 shrink-0 gap-1.5 px-3">
+              <Calendar className="h-4 w-4" />
+              <span>Schedule</span>
+              {scheduleAlertCount > 0 && (
+                <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums">
+                  {scheduleAlertCount}
+                </span>
+              )}
+            </Button>
+          </DrawerTrigger>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="View mode"
+            className="bg-muted/70 border-border inline-flex items-center rounded-lg border p-0.5"
+          >
+            <Button
+              type="button"
+              variant={viewMode === "table" ? "default" : "ghost"}
+              size="sm"
+              aria-label="List view"
+              onClick={() => onViewModeChange("table")}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              <Table2 className="size-3.5" />
+              <span>List</span>
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === "kanban" ? "default" : "ghost"}
+              size="sm"
+              aria-label="Board view"
+              onClick={() => onViewModeChange("kanban")}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              <Columns3 className="size-3.5" />
+              <span>Board</span>
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <ImportApplicationModal className="h-9 px-2.5 text-xs" />
+            <ExportCSVButton data={dataForCsv} className="h-9 px-2.5 text-xs" />
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Action Bar (>= md) */}
+      <div className="hidden flex-wrap items-center gap-2 md:flex">
         <div
           role="group"
           aria-label="View mode"
@@ -45,7 +99,7 @@ export default function DashboardHeader({
             className="h-8 gap-1.5 px-2.5"
           >
             <Table2 className="size-3.5" />
-            <span className="hidden sm:inline">Table</span>
+            <span>Table</span>
           </Button>
           <Button
             type="button"
@@ -55,28 +109,12 @@ export default function DashboardHeader({
             className="h-8 gap-1.5 px-2.5"
           >
             <Columns3 className="size-3.5" />
-            <span className="hidden sm:inline">Board</span>
+            <span>Board</span>
           </Button>
         </div>
 
         <ImportApplicationModal />
         <ExportCSVButton data={dataForCsv} />
-
-        {/* Mobile Schedule Button */}
-        <div className="md:hidden">
-          <DrawerTrigger asChild>
-            <Button variant="outline" className="relative gap-1.5">
-              <Calendar className="h-4 w-4" />
-              <span>Schedule</span>
-              {scheduleAlertCount > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums">
-                  {scheduleAlertCount}
-                </span>
-              )}
-            </Button>
-          </DrawerTrigger>
-        </div>
-
         <AddApplication />
       </div>
     </div>

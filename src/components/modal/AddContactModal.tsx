@@ -150,7 +150,7 @@ export default function AddContactModal({
               className="break-words"
             />
           </div>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
             {isPending ? "Adding..." : "Add Contact"}
           </Button>
         </form>

@@ -124,13 +124,16 @@ export default function StatisticsClient({
           </p>
         </div>
 
-        <div className="flex w-full flex-col items-start gap-3 sm:flex-row sm:items-center md:w-auto">
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:items-center sm:gap-3">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <Label htmlFor="status-filter" className="text-xs font-medium">
               Status
             </Label>
             <Select onValueChange={setStatusFilter} defaultValue="all">
-              <SelectTrigger id="status-filter" className="w-full sm:w-36">
+              <SelectTrigger
+                id="status-filter"
+                className="h-10 w-full sm:h-9 sm:w-36"
+              >
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -142,12 +145,15 @@ export default function StatisticsClient({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <Label htmlFor="date-range-filter" className="text-xs font-medium">
               Date Range
             </Label>
             <Select onValueChange={setDateRangeFilter} defaultValue="all">
-              <SelectTrigger id="date-range-filter" className="w-full sm:w-40">
+              <SelectTrigger
+                id="date-range-filter"
+                className="h-10 w-full sm:h-9 sm:w-40"
+              >
                 <SelectValue placeholder="Date Range" />
               </SelectTrigger>
               <SelectContent>
@@ -169,66 +175,66 @@ export default function StatisticsClient({
       </div>
 
       {/* Conversion Funnel & Salary KPIs */}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-medium">
+      <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Card className="gap-2 py-3.5 sm:py-4">
+          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="min-w-0">
+              <p className="text-muted-foreground truncate text-xs font-medium">
                 Response Rate
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
+              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
                 {conversionMetrics.responseRate}
               </p>
             </div>
-            <div className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg">
+            <div className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-9">
               <Percent className="size-4" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-medium">
+        <Card className="gap-2 py-3.5 sm:py-4">
+          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="min-w-0">
+              <p className="text-muted-foreground truncate text-xs font-medium">
                 Interview Rate
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
+              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
                 {conversionMetrics.interviewRate}
               </p>
             </div>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-purple-500/12 text-purple-600 dark:text-purple-400">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-purple-500/12 text-purple-600 sm:size-9 dark:text-purple-400">
               <TrendingUp className="size-4" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-medium">
+        <Card className="gap-2 py-3.5 sm:py-4">
+          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="min-w-0">
+              <p className="text-muted-foreground truncate text-xs font-medium">
                 Offer Rate
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
+              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
                 {conversionMetrics.offerRate}
               </p>
             </div>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 sm:size-9 dark:text-emerald-400">
               <Award className="size-4" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-medium">
+        <Card className="gap-2 py-3.5 sm:py-4">
+          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
+            <div className="min-w-0">
+              <p className="text-muted-foreground truncate text-xs font-medium">
                 Average Salary
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
+              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
                 {conversionMetrics.avgSalary}
               </p>
             </div>
-            <div className="flex size-9 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 sm:size-9 dark:text-amber-400">
               <Wallet className="size-4" />
             </div>
           </CardContent>
@@ -236,60 +242,66 @@ export default function StatisticsClient({
       </div>
 
       {/* Primary Charts Row */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle>Status Distribution</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">
+              Status Distribution
+            </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <StatusDistribution applications={filteredApplications} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Applications by Date</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">
+              Applications by Date
+            </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <ApplicationsByDate applications={filteredApplications} />
           </CardContent>
         </Card>
       </div>
 
       {/* Breakdown Charts — Spacious 2x2 Horizontal Bar Grid */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle>Top Positions</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">Top Positions</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <ApplicationsByPosition applications={filteredApplications} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Top Companies</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">Top Companies</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <ApplicationsByCompany applications={filteredApplications} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Top Locations</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">Top Locations</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <LocationDistribution applications={filteredApplications} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Applications by Source</CardTitle>
+          <CardHeader className="px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg">
+              Applications by Source
+            </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-2 sm:px-6">
             <ApplicationsBySource data={applicationsBySource} />
           </CardContent>
         </Card>

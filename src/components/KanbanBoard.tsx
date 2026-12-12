@@ -4,6 +4,12 @@ import {
   updateApplicationStatus,
 } from "@/app/actions/application";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   POSSIBLE_APPLICATION_STATUSES,
   STATUS_COLORS,
   STATUS_ICONS,
@@ -12,7 +18,9 @@ import { cn } from "@/lib/utils";
 import { ApplicationStatus } from "@/types/application";
 import { Application as PrismaApplication } from "@prisma/client";
 import {
+  ArrowRightLeft,
   Calendar,
+  Check,
   ExternalLink,
   MapPin,
   Pencil,
@@ -20,7 +28,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import DeleteApplicationModal from "./modal/DeleteApplicationModal";
 import EditApplicationModal from "./modal/EditApplicationModal";
@@ -40,6 +48,9 @@ function formatUtcShortDate(dateInput: Date | string | null): string {
 
 export default function KanbanBoard({ applications }: KanbanBoardProps) {
   const router = useRouter();
+  const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [activeMobileStatus, setActiveMobileStatus] =
+    useState<ApplicationStatus>(POSSIBLE_APPLICATION_STATUSES[0]);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
   const [optimisticStatuses, setOptimisticStatuses] = useState<
@@ -50,14 +61,10 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
   const [deletingApplication, setDeletingApplication] =
     useState<PrismaApplication | null>(null);
 
-  const handleDrop = async (targetStatus: ApplicationStatus) => {
-    setDragOverStatus(null);
-    if (!draggedId) return;
-
-    const app = applications.find((a) => a.id === draggedId);
-    setDraggedId(null);
-    if (!app) return;
-
+  const moveApplicationToStatus = async (
+    app: PrismaApplication,
+    targetStatus: ApplicationStatus,
+  ) => {
     const currentStatus = optimisticStatuses[app.id] ?? app.status;
     if (currentStatus === targetStatus) return;
 
@@ -86,6 +93,17 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
     }
   };
 
+  const handleDrop = async (targetStatus: ApplicationStatus) => {
+    setDragOverStatus(null);
+    if (!draggedId) return;
+
+    const app = applications.find((a) => a.id === draggedId);
+    setDraggedId(null);
+    if (!app) return;
+
+    await moveApplicationToStatus(app, targetStatus);
+  };
+
   const handlePin = async (app: PrismaApplication) => {
     const result = await toggleApplicationPin(app.id);
     if (result.success) {
@@ -98,12 +116,53 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
     }
   };
 
+  const scrollToColumn = (status: ApplicationStatus) => {
+    setActiveMobileStatus(status);
+    columnRefs.current[status]?.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  };
+
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      {/* Mobile Quick Column Jump Bar (< md) */}
+      <div className="no-scrollbar -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:hidden">
+        {POSSIBLE_APPLICATION_STATUSES.map((status) => {
+          const count = applications.filter(
+            (app) => (optimisticStatuses[app.id] ?? app.status) === status,
+          ).length;
+          const isActive = activeMobileStatus === status;
+          return (
+            <button
+              key={status}
+              type="button"
+              onClick={() => scrollToColumn(status)}
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                isActive
+                  ? "border-primary bg-primary/10 text-primary font-semibold"
+                  : "bg-card border-border text-muted-foreground",
+              )}
+            >
+              {STATUS_ICONS[status.toLowerCase()]}
+              <span>{status}</span>
+              <span className="bg-muted text-foreground rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums">
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Swipeable snap-scroll board on mobile, responsive grid on tablet/desktop */}
+      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-3 2xl:grid-cols-6">
         {POSSIBLE_APPLICATION_STATUSES.map((status) => {
           const columnApps = applications
-            .filter((app) => (optimisticStatuses[app.id] ?? app.status) === status)
+            .filter(
+              (app) => (optimisticStatuses[app.id] ?? app.status) === status,
+            )
             .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
           const isOver = dragOverStatus === status;
@@ -111,6 +170,9 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
           return (
             <div
               key={status}
+              ref={(el) => {
+                columnRefs.current[status] = el;
+              }}
               onDragOver={(e) => {
                 e.preventDefault();
                 if (dragOverStatus !== status) setDragOverStatus(status);
@@ -123,7 +185,7 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                 handleDrop(status);
               }}
               className={cn(
-                "bg-muted/40 border-border/70 flex min-h-[380px] flex-col rounded-xl border p-3 transition-colors",
+                "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border p-3 transition-colors md:min-h-[380px] md:w-auto md:max-w-none",
                 isOver && "border-primary bg-primary/5 ring-primary/20 ring-2",
               )}
             >
@@ -147,106 +209,154 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
               <div className="flex flex-1 flex-col gap-2.5">
                 {columnApps.length === 0 ? (
                   <div className="border-border/60 text-muted-foreground flex flex-1 items-center justify-center rounded-lg border border-dashed p-4 text-center text-xs">
-                    Drop an application here
+                    <span className="hidden md:inline">
+                      Drop an application here
+                    </span>
+                    <span className="md:hidden">
+                      No applications in {status}
+                    </span>
                   </div>
                 ) : (
-                  columnApps.map((app) => (
-                    <div
-                      key={app.id}
-                      draggable
-                      onDragStart={() => setDraggedId(app.id)}
-                      onDragEnd={() => {
-                        setDraggedId(null);
-                        setDragOverStatus(null);
-                      }}
-                      className={cn(
-                        "bg-card border-border/80 group cursor-grab rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm active:cursor-grabbing",
-                        draggedId === app.id && "opacity-50",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className="truncate text-sm font-semibold"
-                            title={app.company}
+                  columnApps.map((app) => {
+                    const currentStatus =
+                      optimisticStatuses[app.id] ??
+                      (app.status as ApplicationStatus);
+                    return (
+                      <div
+                        key={app.id}
+                        draggable
+                        onDragStart={() => setDraggedId(app.id)}
+                        onDragEnd={() => {
+                          setDraggedId(null);
+                          setDragOverStatus(null);
+                        }}
+                        className={cn(
+                          "bg-card border-border/80 group rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm md:cursor-grab md:active:cursor-grabbing",
+                          draggedId === app.id && "opacity-50",
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className="truncate text-sm font-semibold"
+                              title={app.company}
+                            >
+                              {app.company}
+                            </p>
+                            <p
+                              className="text-muted-foreground truncate text-xs"
+                              title={app.position}
+                            >
+                              {app.position}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handlePin(app)}
+                            aria-label={app.pinned ? "Unpin" : "Pin"}
+                            className="text-muted-foreground hover:text-primary -mt-1 -mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md"
                           >
-                            {app.company}
-                          </p>
-                          <p
-                            className="text-muted-foreground truncate text-xs"
-                            title={app.position}
-                          >
-                            {app.position}
-                          </p>
+                            <Pin
+                              className={cn(
+                                "size-3.5 transition-transform",
+                                app.pinned &&
+                                  "text-primary fill-primary rotate-45",
+                              )}
+                            />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handlePin(app)}
-                          aria-label={app.pinned ? "Unpin" : "Pin"}
-                          className="text-muted-foreground hover:text-primary shrink-0 cursor-pointer p-0.5"
-                        >
-                          <Pin
-                            className={cn(
-                              "size-3.5 transition-transform",
-                              app.pinned &&
-                                "text-primary fill-primary rotate-45",
+
+                        <div className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                          {app.location && (
+                            <span className="inline-flex max-w-[150px] items-center gap-1 truncate">
+                              <MapPin className="size-3 shrink-0" />
+                              <span className="truncate">{app.location}</span>
+                            </span>
+                          )}
+                          {app.appliedAt && (
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Calendar className="size-3 shrink-0" />
+                              {formatUtcShortDate(app.appliedAt)}
+                            </span>
+                          )}
+                        </div>
+
+                        {app.salary && (
+                          <p className="text-foreground/80 mt-1.5 text-xs font-medium tabular-nums">
+                            ₪{app.salary.toLocaleString("en-IL")}
+                          </p>
+                        )}
+
+                        <div className="border-border/60 mt-2.5 flex items-center justify-between gap-1 border-t pt-2">
+                          {/* Touch-friendly quick move status dropdown */}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`Move ${app.company} to another status`}
+                                className="text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors"
+                              >
+                                <ArrowRightLeft className="size-3" />
+                                <span>Move</span>
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-40 p-1">
+                              {POSSIBLE_APPLICATION_STATUSES.map(
+                                (statusOption) => (
+                                  <DropdownMenuItem
+                                    key={statusOption}
+                                    disabled={currentStatus === statusOption}
+                                    onSelect={() =>
+                                      moveApplicationToStatus(app, statusOption)
+                                    }
+                                    className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium"
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      {STATUS_ICONS[statusOption.toLowerCase()]}
+                                      {statusOption}
+                                    </span>
+                                    {currentStatus === statusOption && (
+                                      <Check className="text-primary size-3.5" />
+                                    )}
+                                  </DropdownMenuItem>
+                                ),
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+
+                          <div className="flex items-center gap-0.5">
+                            {app.url && (
+                              <a
+                                href={app.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Open job link"
+                                className="text-muted-foreground hover:text-primary hover:bg-accent flex size-8 items-center justify-center rounded-md transition-colors"
+                              >
+                                <ExternalLink className="size-3.5" />
+                              </a>
                             )}
-                          />
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingApplication(app)}
+                              aria-label="Edit application"
+                              className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingApplication(app)}
+                              aria-label="Delete application"
+                              className="text-muted-foreground flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-
-                      <div className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                        {app.location && (
-                          <span className="inline-flex max-w-[130px] items-center gap-1 truncate">
-                            <MapPin className="size-3 shrink-0" />
-                            <span className="truncate">{app.location}</span>
-                          </span>
-                        )}
-                        {app.appliedAt && (
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Calendar className="size-3 shrink-0" />
-                            {formatUtcShortDate(app.appliedAt)}
-                          </span>
-                        )}
-                      </div>
-
-                      {app.salary && (
-                        <p className="text-foreground/80 mt-1.5 text-xs font-medium tabular-nums">
-                          ₪{app.salary.toLocaleString("en-IL")}
-                        </p>
-                      )}
-
-                      <div className="border-border/60 mt-2.5 flex items-center justify-end gap-1 border-t pt-2">
-                        {app.url && (
-                          <a
-                            href={app.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label="Open job link"
-                            className="text-muted-foreground hover:text-primary hover:bg-accent rounded p-1 transition-colors"
-                          >
-                            <ExternalLink className="size-3.5" />
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setEditingApplication(app)}
-                          aria-label="Edit application"
-                          className="text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer rounded p-1 transition-colors"
-                        >
-                          <Pencil className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingApplication(app)}
-                          aria-label="Delete application"
-                          className="text-muted-foreground cursor-pointer rounded p-1 transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

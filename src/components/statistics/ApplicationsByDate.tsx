@@ -29,11 +29,11 @@ export default function ApplicationsByDate({
     <ChartContainer
       id="applications-by-date-chart"
       config={chartConfig}
-      className="w-full"
+      className="h-[240px] w-full sm:h-[300px]"
     >
       <AreaChart
         data={chartData}
-        margin={{ top: 0, right: 5, left: -20, bottom: 0 }}
+        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
       >
         <defs>
           <linearGradient id="fillCount" x1="0" y1="0" x2="0" y2="1">
@@ -50,8 +50,19 @@ export default function ApplicationsByDate({
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="date" />
-        <YAxis allowDecimals={false} />
+        <XAxis
+          dataKey="date"
+          minTickGap={28}
+          tick={{ fontSize: 11 }}
+          tickLine={false}
+          axisLine={false}
+        />
+        <YAxis
+          allowDecimals={false}
+          tick={{ fontSize: 11 }}
+          tickLine={false}
+          axisLine={false}
+        />
         <ChartTooltip cursor={true} content={<ChartTooltipContent />} />
         <Area
           type="monotone"

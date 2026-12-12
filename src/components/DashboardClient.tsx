@@ -7,6 +7,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSortableData } from "@/hooks/useSortableData";
 import { prepareApplicationsForCsv } from "@/lib/csv.utils";
 import { getDaysSince } from "@/lib/date.utils";
@@ -39,6 +40,7 @@ export default function DashboardClient({
 }: {
   initialApplications: Application[];
 }) {
+  const isDesktop = useMediaQuery("(min-width: 768px)");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [filters, setFilters] = useState<FilterState>({
     status: "",
@@ -178,7 +180,7 @@ export default function DashboardClient({
 
   return (
     <div className="relative">
-      <Drawer direction="right">
+      <Drawer direction={isDesktop ? "right" : "bottom"}>
         <div className="container mx-auto max-w-7xl p-4 md:p-6 lg:p-8">
           <DashboardHeader
             dataForCsv={dataForCsv}
@@ -188,7 +190,7 @@ export default function DashboardClient({
           />
 
           {/* Clickable 4-Card KPI Strip */}
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mb-5 grid grid-cols-2 gap-2.5 sm:gap-3 md:mb-6 lg:grid-cols-4">
             {kpiCards.map((card) => {
               const Icon = card.icon;
               const isSelected =
@@ -202,27 +204,27 @@ export default function DashboardClient({
                   type="button"
                   onClick={() => handleKpiClick(card.filterKey)}
                   className={cn(
-                    "bg-card border-border/80 flex cursor-pointer items-center justify-between rounded-xl border p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm",
+                    "bg-card border-border/80 flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-4",
                     isSelected &&
                       card.filterKey !== "" &&
                       "border-primary ring-primary/20 ring-2",
                   )}
                 >
-                  <div>
-                    <p className="text-muted-foreground text-xs font-medium">
+                  <div className="min-w-0">
+                    <p className="text-muted-foreground truncate text-xs font-medium">
                       {card.label}
                     </p>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
+                    <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">
                       {card.value}
                     </p>
                   </div>
                   <div
                     className={cn(
-                      "flex size-10 shrink-0 items-center justify-center rounded-lg",
+                      "flex size-9 shrink-0 items-center justify-center rounded-lg sm:size-10",
                       card.accent,
                     )}
                   >
-                    <Icon className="size-5" />
+                    <Icon className="size-4 sm:size-5" />
                   </div>
                 </button>
               );
@@ -235,6 +237,10 @@ export default function DashboardClient({
             currentFilters={filters}
             totalCount={initialApplications.length}
             filteredCount={filteredApplications.length}
+            sortColumn={sortColumn}
+            sortDirection={sortDirection}
+            onSort={handleSort}
+            showMobileSort={viewMode === "table"}
           />
 
           {viewMode === "table" ? (
@@ -270,13 +276,15 @@ export default function DashboardClient({
           </DrawerTrigger>
         </div>
 
-        <DrawerContent className="flex h-full flex-col">
-          <DrawerTitle className="my-2 text-center text-xl font-bold">
-            Schedule
-          </DrawerTitle>
-          <DrawerDescription className="text-center text-gray-500">
-            Your upcoming interviews & follow-ups
-          </DrawerDescription>
+        <DrawerContent className="flex max-h-[88dvh] flex-col pb-[env(safe-area-inset-bottom)] md:h-full md:max-h-none md:w-[390px] md:max-w-[390px] md:pb-0">
+          <div className="shrink-0 px-4 pt-3 pb-2 text-center">
+            <DrawerTitle className="text-lg font-bold md:text-xl">
+              Schedule
+            </DrawerTitle>
+            <DrawerDescription className="text-muted-foreground text-xs sm:text-sm">
+              Your upcoming interviews &amp; follow-ups
+            </DrawerDescription>
+          </div>
           <ScheduleView applications={initialApplications} />
         </DrawerContent>
       </Drawer>

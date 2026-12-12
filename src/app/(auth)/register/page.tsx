@@ -106,21 +106,21 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4 py-12 dark:from-gray-900 dark:to-gray-950">
+    <div className="relative flex min-h-dvh items-center justify-center bg-linear-to-br from-blue-50 to-indigo-100 px-4 py-8 sm:py-12 dark:from-gray-900 dark:to-gray-950">
       <div className="absolute inset-0 z-0 overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 h-[800px] w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-r from-blue-200 to-indigo-200 opacity-30 blur-3xl dark:from-blue-800 dark:to-indigo-800"></div>
+        <div className="absolute top-1/2 left-1/2 h-200 w-200 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-r from-blue-200 to-indigo-200 opacity-30 blur-3xl dark:from-blue-800 dark:to-indigo-800"></div>
       </div>
-      <Card className="relative z-10 w-full max-w-md rounded-lg border border-gray-200 bg-white/90 p-8 shadow-2xl dark:border-gray-700 dark:bg-slate-800/70">
-        <CardHeader className="mb-6 text-center">
-          <CardTitle className="text-3xl font-extrabold text-gray-900 dark:text-white">
+      <Card className="relative z-10 w-full max-w-md rounded-xl border border-gray-200 bg-white/90 p-2 shadow-2xl backdrop-blur-xl sm:p-6 dark:border-gray-700 dark:bg-slate-800/70">
+        <CardHeader className="mb-2 text-center sm:mb-4">
+          <CardTitle className="text-2xl font-extrabold text-gray-900 sm:text-3xl dark:text-white">
             Create Your Account
           </CardTitle>
-          <CardDescription className="mt-2 text-gray-600 dark:text-gray-300">
+          <CardDescription className="mt-1.5 text-gray-600 dark:text-gray-300">
             Start tracking your job applications today!
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <form onSubmit={handleSubmit} className="space-y-5">
+        <CardContent className="space-y-5 sm:space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
             <div className="space-y-2">
               <Label
                 htmlFor="name"
@@ -136,7 +136,7 @@ export default function RegisterPage() {
                 onChange={handleChange}
                 placeholder="Your Name"
                 disabled={loading}
-                className="h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
+                className="h-11 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
               />
             </div>
             <div className="space-y-2">
@@ -155,7 +155,7 @@ export default function RegisterPage() {
                 placeholder="you@example.com"
                 required
                 disabled={loading}
-                className="h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
+                className="h-11 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
               />
             </div>
             <div className="space-y-2">
@@ -175,7 +175,7 @@ export default function RegisterPage() {
                 required
                 minLength={8}
                 disabled={loading}
-                className="h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
+                className="h-11 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
               />
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 Minimum 8 characters
@@ -198,7 +198,7 @@ export default function RegisterPage() {
                   placeholder="Enter your invite code"
                   required
                   disabled={loading}
-                  className="h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
+                  className="h-11 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
                 />
               </div>
             )}
@@ -211,7 +211,7 @@ export default function RegisterPage() {
             )}
             <Button
               type="submit"
-              className="h-11 w-full cursor-pointer rounded-md bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-2 text-lg font-semibold text-white shadow-md transition-all duration-300 hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none dark:from-blue-700 dark:to-blue-800 dark:hover:from-blue-800 dark:hover:to-blue-900"
+              className="h-11 w-full cursor-pointer rounded-md bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-2 text-base font-semibold text-white shadow-md transition-all duration-300 hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none sm:text-lg dark:from-blue-700 dark:to-blue-800 dark:hover:from-blue-800 dark:hover:to-blue-900"
               disabled={loading}
             >
               {loading ? "Creating Account..." : "Create Account"}
@@ -230,7 +230,7 @@ export default function RegisterPage() {
           </div>
 
           <Button
-            className="h-11 w-full cursor-pointer rounded-md border border-gray-300 bg-white px-4 py-2 text-lg font-semibold text-gray-700 shadow-md transition-all duration-300 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600"
+            className="h-11 w-full cursor-pointer rounded-md border border-gray-300 bg-white px-4 py-2 text-base font-semibold text-gray-700 shadow-md transition-all duration-300 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none sm:text-lg dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600"
             onClick={() => signIn("google", { callbackUrl: "/" })}
             disabled={loading}
             variant={undefined}

@@ -88,14 +88,14 @@ export default function ApplicationDetails({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
         {status === "Interview" && interviewDateObj && (
-          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
-            <h4 className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+          <div className="bg-card flex flex-col gap-2 rounded-lg border border-gray-100 p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-gray-700">
+            <h4 className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <CalendarClock className="size-4" />
               Interview Details
             </h4>
-            <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm sm:justify-end">
               <div className="flex items-center gap-1 text-gray-700 dark:text-gray-300">
                 <Calendar className="h-4 w-4" />
                 <span>
@@ -123,18 +123,18 @@ export default function ApplicationDetails({
           </div>
         )}
         {salary && (
-          <div className="bg-card flex items-center justify-between rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
+          <div className="bg-card flex items-center justify-between gap-2 rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
             <h4 className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <span className="text-base leading-none font-semibold">₪</span>
               Salary
             </h4>
-            <p className="flex items-center text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p className="flex items-center text-sm font-medium tabular-nums text-gray-900 dark:text-gray-100">
               ₪{salary.toLocaleString("en-IL")}
             </p>
           </div>
         )}
-        <div className="bg-card flex flex-col gap-2 rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
-          <div className="flex items-center justify-between">
+        <div className="bg-card flex flex-col gap-2.5 rounded-lg border border-gray-100 p-3 shadow-sm dark:border-gray-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <FileText className="size-4" />
               <span>Resume</span>
@@ -146,7 +146,7 @@ export default function ApplicationDetails({
                   target="_blank"
                   rel="noopener noreferrer"
                   download
-                  className="inline-flex items-center gap-2 text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+                  className="inline-flex items-center gap-1.5 text-sm text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
                 >
                   <Download className="size-4" />
                   View Resume
@@ -155,18 +155,18 @@ export default function ApplicationDetails({
                   type="button"
                   aria-label="Remove resume"
                   onClick={() => setConfirmRemoveOpen(true)}
-                  className="cursor-pointer rounded p-1 text-gray-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                  className="flex size-8 cursor-pointer items-center justify-center rounded text-gray-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
                 >
                   <Trash className="size-4" />
                 </button>
               </div>
             ) : (
-              <p className="text-gray-500 italic dark:text-gray-400">
+              <p className="text-xs text-gray-500 italic sm:text-sm dark:text-gray-400">
                 No resume uploaded.
               </p>
             )}
           </div>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
             <div className="flex shrink-0 items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
               <LinkIcon className="size-4" />
               <span>Job Link</span>
@@ -176,12 +176,12 @@ export default function ApplicationDetails({
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="truncate text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+                className="min-w-0 truncate text-sm text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
               >
                 {url}
               </a>
             ) : (
-              <p className="text-gray-500 italic dark:text-gray-400">
+              <p className="text-xs text-gray-500 italic sm:text-sm dark:text-gray-400">
                 No job link added.
               </p>
             )}

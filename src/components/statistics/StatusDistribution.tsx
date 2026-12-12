@@ -80,19 +80,30 @@ export default function StatusDistribution({
   }
 
   return (
-    <ChartContainer id="status-chart" config={chartConfig}>
+    <ChartContainer
+      id="status-chart"
+      config={chartConfig}
+      className="h-[260px] w-full sm:h-[300px]"
+    >
       <PieChart>
         <ChartTooltip
           cursor={false}
           content={<ChartTooltipContent hideLabel />}
         />
-        <ChartLegend content={<ChartLegendContent nameKey="status" />} />
+        <ChartLegend
+          content={
+            <ChartLegendContent
+              nameKey="status"
+              className="flex-wrap gap-x-3 gap-y-1.5"
+            />
+          }
+        />
         <Pie
           data={pieData}
           nameKey="status"
           dataKey="count"
-          innerRadius={10}
-          outerRadius={120}
+          innerRadius="22%"
+          outerRadius="75%"
           isAnimationActive={true}
         >
           {pieData.map((entry) => (

@@ -8,6 +8,7 @@ type CsvRow = Record<string, string | number | boolean | null | undefined>;
 
 interface ExportCSVButtonProps {
   data: CsvRow[];
+  className?: string;
 }
 
 function escapeCsvCell(
@@ -32,7 +33,10 @@ function buildCsvContent(rows: CsvRow[]): string {
   return `\uFEFF${[headerLine, ...dataLines].join("\r\n")}`;
 }
 
-export default function ExportCSVButton({ data }: ExportCSVButtonProps) {
+export default function ExportCSVButton({
+  data,
+  className,
+}: ExportCSVButtonProps) {
   const handleExport = () => {
     if (data.length === 0) {
       toast.info("No applications to export.");
@@ -56,9 +60,10 @@ export default function ExportCSVButton({ data }: ExportCSVButtonProps) {
   return (
     <Button
       type="button"
-      variant="default"
+      variant="outline"
       onClick={handleExport}
       disabled={data.length === 0}
+      className={className}
     >
       <Download className="h-4 w-4" />
       Export

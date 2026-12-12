@@ -64,7 +64,7 @@ export default function ContactList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8"
+                    className="size-9 sm:size-8"
                     aria-label={`Edit ${contact.name}`}
                     onClick={() => onEditContact(contact)}
                   >
@@ -73,7 +73,7 @@ export default function ContactList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                    className="size-9 hover:bg-rose-500/10 hover:text-rose-600 sm:size-8 dark:hover:text-rose-400"
                     aria-label={`Delete ${contact.name}`}
                     onClick={() => onDeleteContact(contact)}
                   >
@@ -104,7 +104,7 @@ export default function ContactList({
                       type="button"
                       onClick={() => copyToClipboard(contact.email!, "Email")}
                       aria-label="Copy email"
-                      className="text-muted-foreground hover:text-foreground hover:bg-accent shrink-0 cursor-pointer rounded p-1"
+                      className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md sm:size-7"
                     >
                       <Copy className="size-3.5" />
                     </button>
@@ -132,7 +132,7 @@ export default function ContactList({
                       type="button"
                       onClick={() => copyToClipboard(contact.phone!, "Phone")}
                       aria-label="Copy phone"
-                      className="text-muted-foreground hover:text-foreground hover:bg-accent shrink-0 cursor-pointer rounded p-1"
+                      className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md sm:size-7"
                     >
                       <Copy className="size-3.5" />
                     </button>

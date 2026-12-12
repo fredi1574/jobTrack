@@ -1,3 +1,5 @@
+"use client";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Application } from "@prisma/client";
 import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -20,6 +22,9 @@ export default function ApplicationsByPosition({
 }: {
   applications: Application[];
 }) {
+  const isMobile = useMediaQuery("(max-width: 639px)");
+  const maxLabelChars = isMobile ? 11 : 16;
+
   const chartData = useMemo(() => {
     const positionCounts = applications.reduce(
       (accumulator, { position }) => {
@@ -62,15 +67,16 @@ export default function ApplicationsByPosition({
         margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
       >
         <CartesianGrid horizontal={false} />
-        <XAxis type="number" allowDecimals={false} />
+        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
         <YAxis
           type="category"
           dataKey="position"
-          width={120}
+          width={isMobile ? 84 : 120}
+          tick={{ fontSize: isMobile ? 11 : 12 }}
           tickLine={false}
           axisLine={false}
           tickFormatter={(v: string) =>
-            v.length > 16 ? `${v.slice(0, 15)}…` : v
+            v.length > maxLabelChars ? `${v.slice(0, maxLabelChars - 1)}…` : v
           }
         />
         <ChartTooltip cursor={true} content={<ChartTooltipContent />} />

@@ -79,7 +79,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-grow flex-col items-center px-4 pt-14 pb-20 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-grow flex-col items-center px-4 pt-10 pb-16 sm:px-6 sm:pt-14 sm:pb-20 lg:px-8">
         {/* Hero */}
         <div className="mx-auto max-w-4xl text-center">
           <AnimatedHeader />
@@ -87,24 +87,24 @@ export default function LandingPage() {
         </div>
 
         {/* Product Dashboard Preview Mockup */}
-        <div className="border-border/80 bg-card/90 mt-14 w-full max-w-4xl overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl">
-          <div className="bg-muted/60 border-border/70 flex items-center justify-between border-b px-4 py-2.5">
-            <div className="flex items-center gap-1.5">
+        <div className="border-border/80 bg-card/90 mt-10 w-full max-w-4xl overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl sm:mt-14">
+          <div className="bg-muted/60 border-border/70 flex items-center justify-between gap-2 border-b px-3.5 py-2.5 sm:px-4">
+            <div className="flex shrink-0 items-center gap-1.5">
               <span className="size-2.5 rounded-full bg-rose-400" />
               <span className="size-2.5 rounded-full bg-amber-400" />
               <span className="size-2.5 rounded-full bg-emerald-400" />
             </div>
-            <span className="text-muted-foreground text-xs font-medium">
+            <span className="text-muted-foreground truncate text-xs font-medium">
               JobTrack — Applications Pipeline
             </span>
-            <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px]">
-              <Columns3 className="size-3" /> Table & Board
+            <span className="text-muted-foreground hidden shrink-0 items-center gap-1 text-[11px] sm:inline-flex">
+              <Columns3 className="size-3" /> Table &amp; Board
             </span>
           </div>
 
-          <div className="p-4 sm:p-6">
+          <div className="p-3.5 sm:p-6">
             {/* Mini KPI row */}
-            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:mb-4 sm:grid-cols-4 sm:gap-3">
               {[
                 { label: "Total", value: "24" },
                 { label: "In Progress", value: "11" },
@@ -113,7 +113,7 @@ export default function LandingPage() {
               ].map((kpi) => (
                 <div
                   key={kpi.label}
-                  className="bg-background/80 border-border/70 rounded-lg border px-3 py-2.5"
+                  className="bg-background/80 border-border/70 rounded-lg border px-3 py-2 sm:py-2.5"
                 >
                   <p className="text-muted-foreground text-[11px] font-medium">
                     {kpi.label}
@@ -130,7 +130,7 @@ export default function LandingPage() {
               {PREVIEW_ROWS.map((row) => (
                 <div
                   key={row.company}
-                  className="bg-card grid grid-cols-[1.2fr_1.4fr_auto] items-center gap-3 px-3.5 py-2.5 text-xs sm:grid-cols-[1.1fr_1.5fr_1fr_90px_auto]"
+                  className="bg-card grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[1.1fr_1.5fr_1fr_90px_auto] sm:gap-3 sm:px-3.5"
                 >
                   <span className="truncate font-semibold">{row.company}</span>
                   <span className="text-muted-foreground truncate">
@@ -143,7 +143,7 @@ export default function LandingPage() {
                     {row.date}
                   </span>
                   <span
-                    className={`inline-flex justify-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${row.badge}`}
+                    className={`inline-flex shrink-0 justify-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset sm:px-2.5 ${row.badge}`}
                   >
                     {row.status}
                   </span>
@@ -154,7 +154,7 @@ export default function LandingPage() {
         </div>
 
         {/* Why Use JobTrack */}
-        <section className="mt-20 w-full text-center">
+        <section className="mt-14 w-full text-center sm:mt-20">
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Why use JobTrack?
           </h2>
@@ -182,7 +182,7 @@ export default function LandingPage() {
         </section>
 
         {/* How it Works */}
-        <section className="mt-20 w-full text-center">
+        <section className="mt-14 w-full text-center sm:mt-20">
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
             How it works
           </h2>

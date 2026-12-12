@@ -197,7 +197,7 @@ export default function EditApplicationForm({
                     .split("T")[0]
                 : ""
             }
-            className="w-fit border-gray-300 focus:border-sky-500 focus:ring-sky-500 dark:border-gray-700"
+            className="w-full border-gray-300 focus:border-sky-500 focus:ring-sky-500 sm:w-fit dark:border-gray-700"
           />
         </FormField>
 

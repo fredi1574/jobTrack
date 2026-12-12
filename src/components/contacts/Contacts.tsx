@@ -125,8 +125,8 @@ export default function Contacts({
   };
 
   return (
-    <div className="container mx-auto min-h-screen max-w-7xl p-4 md:p-6 lg:p-8">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="container mx-auto max-w-7xl p-4 md:min-h-screen md:p-6 lg:p-8">
+      <div className="mb-5 flex flex-col gap-3.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
             Contacts
@@ -135,25 +135,27 @@ export default function Contacts({
             Keep track of recruiters, hiring managers, and referrals.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
           <div className="bg-muted/70 border-border inline-flex items-center rounded-lg border p-0.5">
             <Button
               variant={view === "card" ? "default" : "ghost"}
               size="sm"
               aria-label="Card view"
               onClick={() => setView("card")}
-              className="h-8 px-2.5"
+              className="h-8 gap-1.5 px-2.5 text-xs"
             >
               <List className="h-4 w-4" />
+              <span className="sm:hidden">Cards</span>
             </Button>
             <Button
               variant={view === "table" ? "default" : "ghost"}
               size="sm"
               aria-label="Table view"
               onClick={() => setView("table")}
-              className="h-8 px-2.5"
+              className="h-8 gap-1.5 px-2.5 text-xs"
             >
               <Table className="h-4 w-4" />
+              <span className="sm:hidden">Table</span>
             </Button>
           </div>
           <AddContactModal
@@ -162,7 +164,10 @@ export default function Contacts({
             onOpenChange={setIsAddModalOpen}
             isPending={isPending}
           >
-            <Button onClick={() => setIsAddModalOpen(true)}>
+            <Button
+              onClick={() => setIsAddModalOpen(true)}
+              className="h-10 sm:h-9"
+            >
               <UserPlus className="h-4 w-4" />
               Add Contact
             </Button>
@@ -172,7 +177,7 @@ export default function Contacts({
 
       {/* Search & Company Filter */}
       {contacts.length > 0 && (
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <p className="text-muted-foreground text-xs font-medium tabular-nums">
             Showing{" "}
             <span className="text-foreground font-semibold">
@@ -185,7 +190,7 @@ export default function Contacts({
             {contacts.length === 1 ? "contact" : "contacts"}
           </p>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
             <div className="relative w-full sm:w-64">
               <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
               <Input
@@ -193,14 +198,14 @@ export default function Contacts({
                 placeholder="Search contacts..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 pr-8"
+                className="h-10 pr-8 pl-9 sm:h-9"
               />
               {searchTerm && (
                 <button
                   type="button"
                   aria-label="Clear search"
                   onClick={() => setSearchTerm("")}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer"
+                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -212,7 +217,7 @@ export default function Contacts({
                 value={companyFilter || "all"}
                 onValueChange={(v) => setCompanyFilter(v === "all" ? "" : v)}
               >
-                <SelectTrigger className="w-full sm:w-[170px]">
+                <SelectTrigger className="h-10 w-full sm:h-9 sm:w-[170px]">
                   <SelectValue placeholder="All Companies" />
                 </SelectTrigger>
                 <SelectContent>
@@ -230,6 +235,7 @@ export default function Contacts({
               <Button
                 variant="ghost"
                 size="sm"
+                className="w-full sm:w-auto"
                 onClick={() => {
                   setSearchTerm("");
                   setCompanyFilter("");
@@ -244,7 +250,7 @@ export default function Contacts({
       )}
 
       {contacts.length === 0 ? (
-        <div className="bg-card border-border/80 mt-6 rounded-xl border border-dashed p-12 text-center">
+        <div className="bg-card border-border/80 mt-6 rounded-xl border border-dashed p-8 text-center sm:p-12">
           <UserPlus className="text-muted-foreground mx-auto h-11 w-11" />
           <h2 className="mt-3 text-lg font-semibold">No contacts yet</h2>
           <p className="text-muted-foreground mt-1 text-sm">
@@ -253,7 +259,7 @@ export default function Contacts({
           </p>
         </div>
       ) : filteredContacts.length === 0 ? (
-        <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-12 text-center">
+        <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-8 text-center sm:p-12">
           <SearchX className="text-muted-foreground mx-auto h-11 w-11" />
           <h2 className="mt-3 text-lg font-semibold">No matching contacts</h2>
           <p className="text-muted-foreground mt-1 text-sm">
