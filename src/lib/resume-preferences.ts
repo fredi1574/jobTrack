@@ -16,6 +16,9 @@ export interface ResumePreferences {
   customHeadline: string | null;
   highlightedSkills: string[];
   tailoringNote: string | null;
+  targetRoles: string[];
+  excludeRoles: string[];
+  targetLocations: string[];
 }
 
 export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
@@ -24,7 +27,24 @@ export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
   customHeadline: null,
   highlightedSkills: [],
   tailoringNote: null,
+  targetRoles: [],
+  excludeRoles: [],
+  targetLocations: [],
 };
+
+function dedupeStringList(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
 
 export const resumePreferencesSchema = z.object({
   preferredTrack: z.enum(RESUME_TRACKS).default("auto"),
@@ -40,19 +60,7 @@ export const resumePreferencesSchema = z.object({
     .array(z.string().trim().min(1).max(40))
     .max(15, "You can highlight at most 15 skills.")
     .default([])
-    .transform((skills) => {
-      const seen = new Set<string>();
-      const deduped: string[] = [];
-      for (const s of skills) {
-        const clean = s.trim();
-        if (!clean) continue;
-        const key = clean.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        deduped.push(clean);
-      }
-      return deduped;
-    }),
+    .transform(dedupeStringList),
   tailoringNote: z
     .string()
     .trim()
@@ -60,15 +68,42 @@ export const resumePreferencesSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
+  targetRoles: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20, "At most 20 target role keywords.")
+    .default([])
+    .transform(dedupeStringList),
+  excludeRoles: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20, "At most 20 excluded role keywords.")
+    .default([])
+    .transform(dedupeStringList),
+  targetLocations: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20, "At most 20 target locations.")
+    .default([])
+    .transform(dedupeStringList),
 });
 
 export function normalizeResumePreferences(raw: unknown): ResumePreferences {
   if (!raw || typeof raw !== "object") {
-    return { ...DEFAULT_RESUME_PREFERENCES, highlightedSkills: [] };
+    return {
+      ...DEFAULT_RESUME_PREFERENCES,
+      highlightedSkills: [],
+      targetRoles: [],
+      excludeRoles: [],
+      targetLocations: [],
+    };
   }
   const parsed = resumePreferencesSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ...DEFAULT_RESUME_PREFERENCES, highlightedSkills: [] };
+    return {
+      ...DEFAULT_RESUME_PREFERENCES,
+      highlightedSkills: [],
+      targetRoles: [],
+      excludeRoles: [],
+      targetLocations: [],
+    };
   }
   return parsed.data;
 }

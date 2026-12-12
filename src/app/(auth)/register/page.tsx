@@ -12,13 +12,34 @@ import { Label } from "@/components/ui/label";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+    inviteCode: "",
+  });
+  const [inviteRequired, setInviteRequired] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inviteFromUrl = params.get("invite");
+    if (inviteFromUrl) {
+      setForm((prev) => ({ ...prev, inviteCode: inviteFromUrl }));
+      setInviteRequired(true);
+    }
+    fetch("/api/register")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.inviteRequired) setInviteRequired(true);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [event.target.name]: event.target.value });
@@ -160,6 +181,27 @@ export default function RegisterPage() {
                 Minimum 8 characters
               </p>
             </div>
+            {inviteRequired && (
+              <div className="space-y-2">
+                <Label
+                  htmlFor="inviteCode"
+                  className="text-sm font-medium text-gray-700 dark:text-gray-200"
+                >
+                  Invite Code
+                </Label>
+                <Input
+                  id="inviteCode"
+                  name="inviteCode"
+                  type="text"
+                  value={form.inviteCode}
+                  onChange={handleChange}
+                  placeholder="Enter your invite code"
+                  required
+                  disabled={loading}
+                  className="h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-gray-900 placeholder-gray-400 shadow-sm transition-colors focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-500"
+                />
+              </div>
+            )}
             {error && (
               <div className="rounded-md border border-red-300 bg-red-50 p-3 dark:border-red-700 dark:bg-red-900/20">
                 <p className="text-sm text-red-700 dark:text-red-400">

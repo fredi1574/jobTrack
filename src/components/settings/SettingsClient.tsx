@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  clearGeminiApiKey,
   createApiKey,
   revokeApiKey,
   sendTestNotification,
+  updateGeminiApiKey,
+  updateMasterResumeJson,
   updateNotificationSettings,
   updateResumePreferences,
 } from "@/app/actions/settings";
@@ -31,10 +34,12 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  FileUp,
   KeyRound,
   Plus,
   RotateCcw,
   Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useState, useTransition } from "react";
@@ -53,6 +58,10 @@ interface SettingsClientProps {
     telegramChatId: string;
     agentMinFitScore: number;
     resumePreferences: ResumePreferences;
+    hasGeminiApiKey: boolean;
+    geminiApiKeyMasked: string;
+    isOwnerFallbackEligible: boolean;
+    masterResume: unknown;
     telegramBotConfigured: boolean;
     telegramBotUsername: string;
     apiKeys: ApiKeyItem[];
@@ -102,12 +111,38 @@ export default function SettingsClient({
   const [tailoringNote, setTailoringNote] = useState(
     initialSettings.resumePreferences.tailoringNote ?? "",
   );
+  const [targetRolesText, setTargetRolesText] = useState(
+    initialSettings.resumePreferences.targetRoles.join(", "),
+  );
+  const [excludeRolesText, setExcludeRolesText] = useState(
+    initialSettings.resumePreferences.excludeRoles.join(", "),
+  );
+  const [targetLocationsText, setTargetLocationsText] = useState(
+    initialSettings.resumePreferences.targetLocations.join(", "),
+  );
+
+  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState("");
+  const [hasGeminiApiKey, setHasGeminiApiKey] = useState(
+    initialSettings.hasGeminiApiKey,
+  );
+  const [geminiApiKeyMasked, setGeminiApiKeyMasked] = useState(
+    initialSettings.geminiApiKeyMasked,
+  );
+
+  const [masterResumeText, setMasterResumeText] = useState(
+    initialSettings.masterResume
+      ? JSON.stringify(initialSettings.masterResume, null, 2)
+      : "",
+  );
+  const [isParsingPdf, setIsParsingPdf] = useState(false);
 
   const [isCreatingKey, startCreateKey] = useTransition();
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [isSavingNotif, startSaveNotif] = useTransition();
   const [isTestingNotif, startTestNotif] = useTransition();
   const [isSavingResume, startSaveResume] = useTransition();
+  const [isSavingGemini, startSaveGemini] = useTransition();
+  const [isSavingMasterResume, startSaveMasterResume] = useTransition();
 
   const handleCreateKey = (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,24 +231,33 @@ export default function SettingsClient({
 
   const handleSaveResumePreferences = (e: React.FormEvent) => {
     e.preventDefault();
-    const skills = highlightedSkillsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const parseCsv = (val: string) =>
+      val
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
 
     startSaveResume(async () => {
       const res = await updateResumePreferences({
         preferredTrack,
         aiSummaryTailoring,
         customHeadline: customHeadline.trim() || null,
-        highlightedSkills: skills,
+        highlightedSkills: parseCsv(highlightedSkillsText),
         tailoringNote: tailoringNote.trim() || null,
+        targetRoles: parseCsv(targetRolesText),
+        excludeRoles: parseCsv(excludeRolesText),
+        targetLocations: parseCsv(targetLocationsText),
       });
       if (res.success && res.resumePreferences) {
         setHighlightedSkillsText(
           res.resumePreferences.highlightedSkills.join(", "),
         );
-        toast.success("Resume preferences saved (synced with Telegram /resume).");
+        setTargetRolesText(res.resumePreferences.targetRoles.join(", "));
+        setExcludeRolesText(res.resumePreferences.excludeRoles.join(", "));
+        setTargetLocationsText(
+          res.resumePreferences.targetLocations.join(", "),
+        );
+        toast.success("Resume & search preferences saved (synced with Telegram /resume).");
       } else {
         toast.error(res.error || "Failed to save resume preferences.");
       }
@@ -225,6 +269,9 @@ export default function SettingsClient({
       const res = await updateResumePreferences({
         ...DEFAULT_RESUME_PREFERENCES,
         highlightedSkills: [],
+        targetRoles: [],
+        excludeRoles: [],
+        targetLocations: [],
       });
       if (res.success) {
         setPreferredTrack("auto");
@@ -232,9 +279,89 @@ export default function SettingsClient({
         setCustomHeadline("");
         setHighlightedSkillsText("");
         setTailoringNote("");
-        toast.success("Resume preferences reset to defaults.");
+        setTargetRolesText("");
+        setExcludeRolesText("");
+        setTargetLocationsText("");
+        toast.success("Resume & search preferences reset to defaults.");
       } else {
         toast.error(res.error || "Failed to reset resume preferences.");
+      }
+    });
+  };
+
+  const handleSaveGeminiKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!geminiApiKeyInput.trim()) {
+      toast.error("Please paste your Gemini API key.");
+      return;
+    }
+    startSaveGemini(async () => {
+      const res = await updateGeminiApiKey(geminiApiKeyInput);
+      if (res.success) {
+        setHasGeminiApiKey(true);
+        setGeminiApiKeyMasked(res.masked);
+        setGeminiApiKeyInput("");
+        toast.success("Gemini API key encrypted and saved.");
+      } else {
+        toast.error(res.error || "Failed to save Gemini API key.");
+      }
+    });
+  };
+
+  const handleRemoveGeminiKey = () => {
+    startSaveGemini(async () => {
+      const res = await clearGeminiApiKey();
+      if (res.success) {
+        setHasGeminiApiKey(false);
+        setGeminiApiKeyMasked("");
+        toast.success("Gemini API key removed.");
+      } else {
+        toast.error(res.error || "Failed to remove Gemini API key.");
+      }
+    });
+  };
+
+  const handleUploadPdfResume = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setIsParsingPdf(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/settings/parse-resume", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to parse PDF resume.");
+        return;
+      }
+      setMasterResumeText(JSON.stringify(data.masterResume, null, 2));
+      toast.success("PDF resume parsed with Gemini and saved!");
+    } catch {
+      toast.error("Failed to upload PDF resume.");
+    } finally {
+      setIsParsingPdf(false);
+    }
+  };
+
+  const handleSaveMasterResume = (e: React.FormEvent) => {
+    e.preventDefault();
+    startSaveMasterResume(async () => {
+      const res = await updateMasterResumeJson(masterResumeText);
+      if (res.success) {
+        toast.success(
+          masterResumeText.trim()
+            ? "Master resume JSON saved."
+            : "Master resume cleared.",
+        );
+      } else {
+        toast.error(res.error || "Failed to save master resume.");
       }
     });
   };
@@ -635,6 +762,53 @@ export default function SettingsClient({
               />
             </div>
 
+            <div className="border-border space-y-4 border-t pt-4">
+              <div>
+                <p className="text-sm font-medium">
+                  Job Discovery Filters (optional)
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  Leave any field blank to use JobTrack&apos;s default Israel /
+                  Remote Junior DevOps &amp; Full-Stack filters.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="targetRoles">
+                    Target Role Keywords (comma-separated)
+                  </Label>
+                  <Input
+                    id="targetRoles"
+                    placeholder="e.g. devops, full stack, backend, python, react"
+                    value={targetRolesText}
+                    onChange={(e) => setTargetRolesText(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="excludeRoles">
+                    Excluded Role Keywords (comma-separated)
+                  </Label>
+                  <Input
+                    id="excludeRoles"
+                    placeholder="e.g. senior, staff, principal, manager, intern"
+                    value={excludeRolesText}
+                    onChange={(e) => setExcludeRolesText(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="targetLocations">
+                  Target Locations (comma-separated)
+                </Label>
+                <Input
+                  id="targetLocations"
+                  placeholder="e.g. israel, tel aviv, herzliya, remote"
+                  value={targetLocationsText}
+                  onChange={(e) => setTargetLocationsText(e.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" disabled={isSavingResume}>
                 {isSavingResume ? "Saving..." : "Save Resume Preferences"}
@@ -649,6 +823,152 @@ export default function SettingsClient({
                 Reset Defaults
               </Button>
             </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Gemini API Key (BYOK) Card */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Sparkles className="text-primary size-5" />
+              Your Gemini API Key (BYOK)
+            </CardTitle>
+            {hasGeminiApiKey ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="size-1.5 rounded-full bg-emerald-500" />
+                Saved ({geminiApiKeyMasked})
+              </span>
+            ) : initialSettings.isOwnerFallbackEligible ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
+                Using server owner key
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                Required for AI agent
+              </span>
+            )}
+          </div>
+          <CardDescription>
+            Each user brings their own free-tier Gemini API key so your job
+            discovery runs independently. Keys are encrypted at rest with
+            AES-256-GCM.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-muted-foreground text-xs">
+            Get a free key in 10 seconds at{" "}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary inline-flex items-center gap-0.5 font-medium underline underline-offset-2"
+            >
+              Google AI Studio
+              <ExternalLink className="size-3" />
+            </a>
+            .
+          </p>
+          <form
+            onSubmit={handleSaveGeminiKey}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <Input
+              type="password"
+              placeholder={
+                hasGeminiApiKey
+                  ? "Paste a new Gemini API key to replace existing"
+                  : "AIza..."
+              }
+              value={geminiApiKeyInput}
+              onChange={(e) => setGeminiApiKeyInput(e.target.value)}
+              disabled={isSavingGemini}
+              className="flex-1 font-mono text-xs"
+            />
+            <Button type="submit" disabled={isSavingGemini}>
+              {isSavingGemini ? "Saving..." : "Save Gemini Key"}
+            </Button>
+            {hasGeminiApiKey && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSavingGemini}
+                onClick={handleRemoveGeminiKey}
+                className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+              >
+                <Trash2 className="size-3.5" />
+                Remove
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Master Resume (PDF Upload + JSON Editor) Card */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FileUp className="text-primary size-5" />
+              Master Resume (PDF Upload &amp; JSON)
+            </CardTitle>
+            {masterResumeText.trim() ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="size-1.5 rounded-full bg-emerald-500" />
+                Ready for agent
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                Not uploaded yet
+              </span>
+            )}
+          </div>
+          <CardDescription>
+            Upload your resume PDF to auto-extract it into structured JSON using
+            your Gemini API key, then review or fine-tune it below.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="border-input bg-background hover:bg-accent hover:text-accent-foreground inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium shadow-xs transition-colors">
+              <FileUp className="size-4" />
+              {isParsingPdf
+                ? "Parsing PDF with Gemini..."
+                : "Upload PDF Resume"}
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                disabled={
+                  isParsingPdf ||
+                  (!hasGeminiApiKey && !initialSettings.isOwnerFallbackEligible)
+                }
+                onChange={handleUploadPdfResume}
+              />
+            </label>
+            {!hasGeminiApiKey && !initialSettings.isOwnerFallbackEligible && (
+              <span className="text-muted-foreground text-xs">
+                Save your Gemini API key above first to enable PDF auto-parsing.
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleSaveMasterResume} className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="masterResumeJson">Master Resume JSON</Label>
+              <textarea
+                id="masterResumeJson"
+                rows={10}
+                placeholder='Upload a PDF above or paste your master-resume.json here (must include "contact.fullName")...'
+                value={masterResumeText}
+                onChange={(e) => setMasterResumeText(e.target.value)}
+                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 font-mono text-xs shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+              />
+            </div>
+            <Button type="submit" disabled={isSavingMasterResume}>
+              {isSavingMasterResume ? "Saving..." : "Save Master Resume JSON"}
+            </Button>
           </form>
         </CardContent>
       </Card>

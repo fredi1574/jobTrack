@@ -3,6 +3,22 @@ import { registerSchema } from "@/lib/validations";
 import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
 
+function getAllowedInviteCodes(): string[] {
+  const raw = process.env.INVITE_CODES?.trim() || "";
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export async function GET() {
+  const codes = getAllowedInviteCodes();
+  return NextResponse.json({
+    inviteRequired: codes.length > 0,
+  });
+}
+
 export async function POST(req: Request) {
   try {
     let body: unknown;
@@ -23,7 +39,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const { name, email, password } = parsed.data;
+    const { name, email, password, inviteCode } = parsed.data;
+
+    const allowedCodes = getAllowedInviteCodes();
+    if (allowedCodes.length > 0) {
+      const provided = (inviteCode || "").trim().toLowerCase();
+      if (!provided || !allowedCodes.includes(provided)) {
+        return NextResponse.json(
+          { error: "A valid invite code is required to register." },
+          { status: 403 },
+        );
+      }
+    }
 
     const existing = await prisma.user.findUnique({
       where: { email },

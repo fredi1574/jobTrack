@@ -65,6 +65,7 @@ const BASE_URL = (process.env.JOBTRACK_BASE_URL || "http://localhost:3000")
   .trim()
   .replace(/\/+$/, "");
 const API_KEY = process.env.JOBTRACK_API_KEY?.trim();
+const RUNNER_SECRET = process.env.JOBTRACK_RUNNER_SECRET?.trim();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
 const GEMINI_MODEL = (
   process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
@@ -187,11 +188,28 @@ const DEFAULT_RESUME_PREFERENCES = {
   customHeadline: null,
   highlightedSkills: [],
   tailoringNote: null,
+  targetRoles: [],
+  excludeRoles: [],
+  targetLocations: [],
 };
+
+function cleanStringList(raw, maxItems = 20) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
 
 function normalizeResumePreferences(raw) {
   if (!raw || typeof raw !== "object") {
-    return { ...DEFAULT_RESUME_PREFERENCES, highlightedSkills: [] };
+    return {
+      ...DEFAULT_RESUME_PREFERENCES,
+      highlightedSkills: [],
+      targetRoles: [],
+      excludeRoles: [],
+      targetLocations: [],
+    };
   }
   const validTracks = ["auto", "devops", "fullstack", "backend", "frontend"];
   const preferredTrack = validTracks.includes(raw.preferredTrack)
@@ -203,16 +221,14 @@ function normalizeResumePreferences(raw) {
     typeof raw.customHeadline === "string" && raw.customHeadline.trim()
       ? raw.customHeadline.trim().slice(0, 120)
       : null;
-  const highlightedSkills = Array.isArray(raw.highlightedSkills)
-    ? raw.highlightedSkills
-        .map((s) => String(s || "").trim())
-        .filter(Boolean)
-        .slice(0, 15)
-    : [];
+  const highlightedSkills = cleanStringList(raw.highlightedSkills, 15);
   const tailoringNote =
     typeof raw.tailoringNote === "string" && raw.tailoringNote.trim()
       ? raw.tailoringNote.trim().slice(0, 400)
       : null;
+  const targetRoles = cleanStringList(raw.targetRoles, 20);
+  const excludeRoles = cleanStringList(raw.excludeRoles, 20);
+  const targetLocations = cleanStringList(raw.targetLocations, 20);
 
   return {
     preferredTrack,
@@ -220,7 +236,41 @@ function normalizeResumePreferences(raw) {
     customHeadline,
     highlightedSkills,
     tailoringNote,
+    targetRoles,
+    excludeRoles,
+    targetLocations,
   };
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildKeywordRegex(keywords) {
+  const escaped = keywords
+    .map((k) => escapeRegExp(k.trim()))
+    .filter(Boolean);
+  if (escaped.length === 0) return null;
+  return new RegExp(`(${escaped.join("|")})`, "i");
+}
+
+function filterJobsForUser(rawJobs, resumePreferences) {
+  const includeRoleRe =
+    buildKeywordRegex(resumePreferences.targetRoles) || INCLUDE_ROLE_RE;
+  const excludeRoleRe =
+    buildKeywordRegex(resumePreferences.excludeRoles) || EXCLUDE_ROLE_RE;
+  const customLocRe = buildKeywordRegex(resumePreferences.targetLocations);
+
+  return rawJobs.filter((job) => {
+    const title = job.position || "";
+    const location = job.location || "";
+    if (!includeRoleRe.test(title)) return false;
+    if (excludeRoleRe.test(title)) return false;
+    if (customLocRe) {
+      return customLocRe.test(location);
+    }
+    return isEligibleLocation(location);
+  });
 }
 
 async function resolveAgentConfig() {
@@ -309,20 +359,7 @@ async function discoverFromGreenhouse() {
         for (const job of data.jobs || []) {
           const title = job.title || "";
           const location = job.location?.name || "";
-          if (!INCLUDE_ROLE_RE.test(title)) continue;
-          if (EXCLUDE_ROLE_RE.test(title)) continue;
-          if (!INCLUDE_LOCATION_RE.test(location)) continue;
-
-          // Exclude non-Israel remote roles unless explicitly Israel/EMEA/Global
-          if (
-            /\bremote\b/i.test(location) &&
-            /\b(us|usa|united states|canada|americas|latam|apac|uk only)\b/i.test(
-              location,
-            ) &&
-            !/\b(israel|emea|global|worldwide|anywhere)\b/i.test(location)
-          ) {
-            continue;
-          }
+          if (!title || !job.absolute_url) continue;
 
           const plainDesc = String(job.content || "")
             .replace(/<[^>]+>/g, " ")
@@ -373,9 +410,8 @@ async function discoverFromLever() {
           const title = job.text || "";
           const location =
             job.categories?.location || job.workplaceType || "";
-          if (!INCLUDE_ROLE_RE.test(title)) continue;
-          if (EXCLUDE_ROLE_RE.test(title)) continue;
-          if (!isEligibleLocation(location)) continue;
+          const url = job.hostedUrl || job.applyUrl;
+          if (!title || !url) continue;
 
           const plainDesc = String(job.descriptionPlain || job.description || "")
             .replace(/<[^>]+>/g, " ")
@@ -387,7 +423,7 @@ async function discoverFromLever() {
             company,
             position: title.trim(),
             location: location.trim() || "Central Israel",
-            url: job.hostedUrl || job.applyUrl,
+            url,
             jobSource: "Lever",
             description: plainDesc,
           });
@@ -413,9 +449,8 @@ async function discoverFromAshby() {
           const location =
             job.location ||
             (job.isRemote ? "Remote (Global)" : "");
-          if (!INCLUDE_ROLE_RE.test(title)) continue;
-          if (EXCLUDE_ROLE_RE.test(title)) continue;
-          if (!isEligibleLocation(location)) continue;
+          const url = job.jobUrl || job.applyUrl;
+          if (!title || !url) continue;
 
           const plainDesc = String(
             job.descriptionPlain || job.descriptionHtml || "",
@@ -429,7 +464,7 @@ async function discoverFromAshby() {
             company,
             position: title.trim(),
             location: location.trim() || "Remote",
-            url: job.jobUrl || job.applyUrl,
+            url,
             jobSource: "Ashby",
             description: plainDesc,
           });
@@ -503,8 +538,6 @@ async function discoverFromLinkedIn() {
         const url = linkMatch?.[1] || "";
 
         if (!title || !company || !url) continue;
-        if (!INCLUDE_ROLE_RE.test(title)) continue;
-        if (EXCLUDE_ROLE_RE.test(title)) continue;
 
         results.push({
           company,
@@ -532,13 +565,7 @@ async function discoverFromRemotive() {
       for (const job of data.jobs || []) {
         const title = job.title || "";
         const location = job.candidate_required_location || "Remote";
-        if (!INCLUDE_ROLE_RE.test(title)) continue;
-        if (EXCLUDE_ROLE_RE.test(title)) continue;
-        if (
-          !/\b(worldwide|anywhere|emea|europe|israel|global)\b/i.test(location)
-        ) {
-          continue;
-        }
+        if (!title || !job.url) continue;
         results.push({
           company: job.company_name || "Unknown",
           position: title.trim(),
@@ -559,8 +586,8 @@ async function discoverFromRemotive() {
   return results;
 }
 
-async function callGemini(body) {
-  if (!GEMINI_API_KEY) {
+async function callGemini(body, apiKey = GEMINI_API_KEY) {
+  if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
@@ -568,7 +595,7 @@ async function callGemini(body) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": GEMINI_API_KEY,
+      "x-goog-api-key": apiKey,
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(45_000),
@@ -630,6 +657,7 @@ async function scoreAndTailorCandidates(
   masterResume,
   minFitScore,
   resumePreferences,
+  geminiApiKey = GEMINI_API_KEY,
 ) {
   if (candidates.length === 0) return { matches: [], allScored: [] };
   const forcedTrack =
@@ -638,7 +666,7 @@ async function scoreAndTailorCandidates(
       ? resumePreferences.preferredTrack
       : null;
 
-  if (!GEMINI_API_KEY) {
+  if (!geminiApiKey) {
     const fallback = candidates.slice(0, MAX_JOBS).map((c) => ({
       ...c,
       fitScore: 75,
@@ -652,6 +680,8 @@ async function scoreAndTailorCandidates(
     }));
     return { matches: fallback, allScored: fallback };
   }
+
+  const candidateName = masterResume.contact?.fullName || "the candidate";
 
   const prefLines = [];
   if (forcedTrack) {
@@ -674,7 +704,7 @@ async function scoreAndTailorCandidates(
       ? `\nUSER RESUME PREFERENCES:\n${prefLines.join("\n")}\n`
       : "";
 
-  const prompt = `You are a career assistant evaluating job postings for Fredi Bulshtein.
+  const prompt = `You are a career assistant evaluating job postings for ${candidateName}.
 
 VERIFIED CANDIDATE RESUME (STRICT TRUTH — NEVER FABRICATE SKILLS, TITLES, OR METRICS):
 ${JSON.stringify(
@@ -687,11 +717,6 @@ ${JSON.stringify(
   null,
   2,
 )}
-
-PRIORITY TRACKS:
-- Primary emphasis: "devops" (DevOps / Infrastructure Automation) and "fullstack" (Full-Stack TypeScript/React/Next.js/Node.js/PostgreSQL)
-- Secondary: "backend" and "frontend"
-- Target level: Junior / Entry-Level (0-2 years, including ~1 year at E&A Financial Systems with 3+ months in DevOps).
 ${userPrefsSection}
 CANDIDATE JOB POSTINGS:
 ${JSON.stringify(
@@ -707,20 +732,23 @@ ${JSON.stringify(
   2,
 )}
 
-For each posting, evaluate fit strictly based on Fredi's verified background.
+For each posting, evaluate fit strictly based on ${candidateName}'s verified background and seniority level shown in the resume above.
 Return a JSON array of objects with:
 - "index": number (matching input index)
-- "fitScore": integer 0-100 (penalize heavily if requires 4+ years experience or unrelated stack)
+- "fitScore": integer 0-100 (penalize heavily if seniority or stack clearly mismatches the resume)
 - "track": one of "devops", "fullstack", "backend", "frontend"
 - "whyFit": concise 1-2 sentence explanation of why this matches (or doesn't)
-- "tailoredSummary": a tailored 2-3 sentence resume Summary strictly using ONLY verified facts from Fredi's resume above, highlighting the skills that match this specific role.`;
+- "tailoredSummary": a tailored 2-3 sentence resume Summary strictly using ONLY verified facts from the resume above, highlighting the skills that match this specific role.`;
 
-  const raw = await callGemini({
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      responseMimeType: "application/json",
+  const raw = await callGemini(
+    {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+      },
     },
-  });
+    geminiApiKey,
+  );
 
   const parsed = JSON.parse(raw);
   if (!Array.isArray(parsed)) return { matches: [], allScored: [] };
@@ -775,9 +803,15 @@ async function uploadPdfToVercelBlob(pdfPath) {
   }
 }
 
-function generateTailoredPdf(job, resumePreferences) {
+function generateTailoredPdf(
+  job,
+  resumePreferences,
+  masterPathOverride = null,
+  filePrefix = "",
+) {
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = `${dateStamp}_${slugify(job.company)}_${slugify(job.position)}.pdf`;
+  const safePrefix = filePrefix ? `${slugify(filePrefix)}_` : "";
+  const fileName = `${dateStamp}_${safePrefix}${slugify(job.company)}_${slugify(job.position)}.pdf`;
   const outPath = path.resolve(process.cwd(), "agent/resumes", fileName);
 
   const cmdArgs = [
@@ -787,6 +821,9 @@ function generateTailoredPdf(job, resumePreferences) {
     "--out",
     outPath,
   ];
+  if (masterPathOverride) {
+    cmdArgs.push("--master", masterPathOverride);
+  }
 
   const overridePayload = {};
   if (resumePreferences.aiSummaryTailoring && job.tailoredSummary) {
@@ -895,32 +932,37 @@ async function sendEmptyRunNotification({ totalRaw, freshCount, minFitScore }) {
   });
 }
 
-async function main() {
-  const masterPath = path.resolve(process.cwd(), "agent/master-resume.json");
-  if (!fs.existsSync(masterPath)) {
-    throw new Error(
-      "Missing agent/master-resume.json. Provide it locally or via MASTER_RESUME_JSON_B64 secret.",
-    );
-  }
-  const masterResume = JSON.parse(fs.readFileSync(masterPath, "utf8"));
+async function dispatchRunnerJob(userId, job, resumeUrl, resumeFileName) {
+  const notesLines = [
+    `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
+    job.whyFit,
+    `Tailored Resume: ${resumeFileName}`,
+  ].filter(Boolean);
 
-  const { minFitScore, minScoreSource, resumePreferences } =
-    await resolveAgentConfig();
+  return fetchJson(`${BASE_URL}/api/v1/runner/dispatch-job`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${RUNNER_SECRET}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      userId,
+      company: job.company,
+      position: job.position,
+      location: job.location,
+      url: job.url,
+      resumeUrl: resumeUrl || null,
+      jobSource: job.jobSource || "AI Agent",
+      notes: notesLines.join("\n"),
+      fitScore: job.fitScore,
+      track: job.track,
+      whyFit: job.whyFit || "",
+      notify: true,
+    }),
+  });
+}
 
-  console.log(
-    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${minFitScore} [${minScoreSource}], track=${resumePreferences.preferredTrack}, aiSummary=${resumePreferences.aiSummaryTailoring}, notifyOnEmpty=${NOTIFY_ON_EMPTY})`,
-  );
-
-  const scoredCache = loadScoredCache();
-  console.log(
-    `[JobTrack Agent] Loaded ${Object.keys(scoredCache).length} cached scored job(s) (${CACHE_TTL_DAYS}-day TTL).`,
-  );
-
-  const existing = await fetchExistingApplications();
-  console.log(
-    `[JobTrack Agent] Loaded ${existing.keys.size} existing applications for deduplication.`,
-  );
-
+async function scrapeAllRawBoards() {
   const [ghJobs, leverJobs, ashbyJobs, remotiveJobs, linkedInJobs, searchJobs] =
     await Promise.all([
       discoverFromGreenhouse(),
@@ -931,7 +973,11 @@ async function main() {
       discoverFromGeminiSearch(),
     ]);
 
-  const allRaw = [
+  console.log(
+    `[JobTrack Agent] Raw scraped boards — Greenhouse: ${ghJobs.length}, Lever: ${leverJobs.length}, Ashby: ${ashbyJobs.length}, Remotive: ${remotiveJobs.length}, LinkedIn: ${linkedInJobs.length}, Gemini Search: ${searchJobs.length}`,
+  );
+
+  return [
     ...searchJobs,
     ...linkedInJobs,
     ...ghJobs,
@@ -939,23 +985,36 @@ async function main() {
     ...ashbyJobs,
     ...remotiveJobs,
   ];
+}
 
-  console.log(
-    `[JobTrack Agent] Raw candidates — Greenhouse: ${ghJobs.length}, Lever: ${leverJobs.length}, Ashby: ${ashbyJobs.length}, Remotive: ${remotiveJobs.length}, LinkedIn: ${linkedInJobs.length}, Gemini Search: ${searchJobs.length}`,
-  );
+async function processUserDiscovery({
+  userId,
+  userLabel,
+  masterResume,
+  geminiApiKey,
+  minFitScore,
+  resumePreferences,
+  existingUrls,
+  existingKeys,
+  allRawJobs,
+  scoredCache,
+  mode,
+}) {
+  const cachePrefix = userId ? `${userId}::` : "";
+  const filteredJobs = filterJobsForUser(allRawJobs, resumePreferences);
 
-  // Deduplicate across sources, existing JobTrack entries, and cached low-scoring jobs
-  const seenUrls = new Set(existing.urls);
-  const seenKeys = new Set(existing.keys);
+  const seenUrls = new Set(existingUrls);
+  const seenKeys = new Set(existingKeys);
   const freshCandidates = [];
   let skippedFromCache = 0;
 
-  for (const job of allRaw) {
+  for (const job of filteredJobs) {
     const normUrl = String(job.url || "").trim().toLowerCase();
     const normKey = normalizeKey(job.company, job.position);
     if (!normUrl || seenUrls.has(normUrl) || seenKeys.has(normKey)) continue;
 
-    const cached = scoredCache[normUrl];
+    const cacheKey = `${cachePrefix}${normUrl}`;
+    const cached = scoredCache[cacheKey] || (!userId ? scoredCache[normUrl] : null);
     if (cached && cached.score < minFitScore) {
       skippedFromCache += 1;
       seenUrls.add(normUrl);
@@ -969,109 +1028,210 @@ async function main() {
   }
 
   console.log(
-    `[JobTrack Agent] Fresh deduplicated candidates: ${freshCandidates.length} (skipped ${skippedFromCache} below-threshold cached job(s))`,
+    `[${userLabel}] Eligible: ${filteredJobs.length}, Fresh: ${freshCandidates.length} (skipped ${skippedFromCache} cached, minScore=${minFitScore}, track=${resumePreferences.preferredTrack})`,
   );
 
   if (freshCandidates.length === 0) {
-    console.log("[JobTrack Agent] No new matching jobs found this run.");
-    if (!DRY_RUN) {
-      saveScoredCache(scoredCache);
-      if (NOTIFY_ON_EMPTY) {
-        await sendEmptyRunNotification({
-          totalRaw: allRaw.length,
-          freshCount: 0,
-          minFitScore,
-        });
-      }
+    if (mode === "single" && !DRY_RUN && NOTIFY_ON_EMPTY) {
+      await sendEmptyRunNotification({
+        totalRaw: filteredJobs.length,
+        freshCount: 0,
+        minFitScore,
+      });
     }
     return;
   }
 
-  // Evaluate top 25 candidates with Gemini
   const { matches: rankedMatches, allScored } = await scoreAndTailorCandidates(
     freshCandidates.slice(0, 25),
     masterResume,
     minFitScore,
     resumePreferences,
+    geminiApiKey,
   );
 
-  // Record below-threshold jobs in the 14-day score-aware cache so we don't re-score them
   const nowIso = new Date().toISOString();
   let newlyCachedCount = 0;
   for (const item of allScored) {
     const normUrl = String(item.url || "").trim().toLowerCase();
     if (!normUrl) continue;
+    const cacheKey = `${cachePrefix}${normUrl}`;
     if (item.fitScore < minFitScore) {
-      scoredCache[normUrl] = { score: item.fitScore, seenAt: nowIso };
+      scoredCache[cacheKey] = { score: item.fitScore, seenAt: nowIso };
       newlyCachedCount += 1;
-    } else if (scoredCache[normUrl]) {
-      delete scoredCache[normUrl];
+    } else if (scoredCache[cacheKey]) {
+      delete scoredCache[cacheKey];
     }
-  }
-  if (!DRY_RUN) {
-    saveScoredCache(scoredCache);
-    console.log(
-      `[JobTrack Agent] Cached ${newlyCachedCount} below-threshold job(s) (total cached: ${Object.keys(scoredCache).length}).`,
-    );
   }
 
   console.log(
-    `[JobTrack Agent] Selected ${rankedMatches.length} high-fit matches (score >= ${minFitScore}).`,
+    `[${userLabel}] Selected ${rankedMatches.length} high-fit match(es) (>= ${minFitScore}); cached ${newlyCachedCount} below-threshold job(s).`,
   );
 
-  const createdJobs = [];
-
-  for (const job of rankedMatches) {
-    const { outPath, fileName } = generateTailoredPdf(job, resumePreferences);
-    console.log(
-      `  • [${job.fitScore}] ${job.company} — ${job.position} (${job.track}) → ${fileName}`,
+  let tmpMasterPath = null;
+  if (mode === "runner") {
+    tmpMasterPath = path.join(
+      os.tmpdir(),
+      `jobtrack-master-${crypto.randomUUID()}.json`,
     );
+    fs.writeFileSync(tmpMasterPath, JSON.stringify(masterResume, null, 2), "utf8");
+  }
 
-    if (DRY_RUN) {
-      createdJobs.push(job);
-      continue;
+  const createdJobs = [];
+  try {
+    for (const job of rankedMatches) {
+      const { outPath, fileName } = generateTailoredPdf(
+        job,
+        resumePreferences,
+        tmpMasterPath,
+        mode === "runner" ? userId.slice(0, 8) : "",
+      );
+      console.log(
+        `  • [${job.fitScore}] ${job.company} — ${job.position} (${job.track}) → ${fileName}`,
+      );
+
+      if (DRY_RUN) {
+        createdJobs.push(job);
+        continue;
+      }
+
+      const pdfExists = fs.existsSync(outPath);
+      const resumeUrl = pdfExists ? await uploadPdfToVercelBlob(outPath) : null;
+
+      if (mode === "runner") {
+        const res = await dispatchRunnerJob(userId, job, resumeUrl, fileName);
+        if (res.created) createdJobs.push(job);
+      } else {
+        if (!API_KEY) {
+          throw new Error("JOBTRACK_API_KEY is required for non-dry-run mode.");
+        }
+        const res = await logApplicationToJobTrack(job, resumeUrl, fileName);
+        if (res.created) {
+          createdJobs.push({
+            ...job,
+            applicationId: res.application?.id || null,
+            resumeUrl: resumeUrl || null,
+          });
+        }
+      }
     }
-
-    if (!API_KEY) {
-      throw new Error("JOBTRACK_API_KEY is required for non-dry-run mode.");
-    }
-
-    const pdfExists = fs.existsSync(outPath);
-    const resumeUrl = pdfExists ? await uploadPdfToVercelBlob(outPath) : null;
-    const res = await logApplicationToJobTrack(job, resumeUrl, fileName);
-    if (res.created) {
-      createdJobs.push({
-        ...job,
-        applicationId: res.application?.id || null,
-        resumeUrl: resumeUrl || null,
-      });
+  } finally {
+    if (tmpMasterPath && fs.existsSync(tmpMasterPath)) {
+      fs.unlinkSync(tmpMasterPath);
     }
   }
 
-  if (!DRY_RUN && createdJobs.length > 0) {
-    await sendJobAlertNotifications(createdJobs);
-    console.log(
-      `[JobTrack Agent] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
-    );
-  } else if (!DRY_RUN && createdJobs.length === 0) {
-    if (NOTIFY_ON_EMPTY) {
+  if (mode === "single") {
+    if (!DRY_RUN && createdJobs.length > 0) {
+      await sendJobAlertNotifications(createdJobs);
+      console.log(
+        `[${userLabel}] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
+      );
+    } else if (!DRY_RUN && createdJobs.length === 0 && NOTIFY_ON_EMPTY) {
       await sendEmptyRunNotification({
-        totalRaw: allRaw.length,
+        totalRaw: filteredJobs.length,
         freshCount: freshCandidates.length,
         minFitScore,
       });
-      console.log(
-        `[JobTrack Agent] 0 matches >= ${minFitScore} — sent short summary note to Telegram.`,
-      );
-    } else {
-      console.log(
-        `[JobTrack Agent] 0 matches >= ${minFitScore} — silent run (NOTIFY_ON_EMPTY=false).`,
-      );
     }
-  } else if (DRY_RUN) {
+  } else {
     console.log(
-      `[JobTrack Agent] Dry run complete — generated ${createdJobs.length} PDF(s) in agent/resumes/ without modifying JobTrack.`,
+      `[${userLabel}] Dispatched ${createdJobs.length} new job(s) & Telegram alert(s).`,
     );
+  }
+}
+
+async function main() {
+  const scoredCache = loadScoredCache();
+  console.log(
+    `[JobTrack Agent] Loaded ${Object.keys(scoredCache).length} cached scored job(s) (${CACHE_TTL_DAYS}-day TTL).`,
+  );
+
+  // Multi-user SaaS Runner Mode
+  if (RUNNER_SECRET) {
+    console.log(
+      `[JobTrack Agent] Running in MULTI-USER runner mode (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}).`,
+    );
+    const data = await fetchJson(`${BASE_URL}/api/v1/runner/users`, {
+      headers: { Authorization: `Bearer ${RUNNER_SECRET}` },
+    });
+    const users = Array.isArray(data.users) ? data.users : [];
+    console.log(
+      `[JobTrack Agent] Found ${users.length} active user(s) with master resume & Gemini API key.`,
+    );
+    if (users.length === 0) return;
+
+    const allRawJobs = await scrapeAllRawBoards();
+
+    for (const user of users) {
+      const overrideScore =
+        RAW_MIN_FIT_SCORE_OVERRIDE !== "" &&
+        Number.isFinite(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
+          ? Math.round(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
+          : user.minFitScore;
+      try {
+        await processUserDiscovery({
+          userId: user.id,
+          userLabel: user.name || user.id,
+          masterResume: user.masterResume,
+          geminiApiKey: user.geminiApiKey,
+          minFitScore: overrideScore,
+          resumePreferences: normalizeResumePreferences(user.resumePreferences),
+          existingUrls: user.existingUrls || [],
+          existingKeys: user.existingKeys || [],
+          allRawJobs,
+          scoredCache,
+          mode: "runner",
+        });
+      } catch (err) {
+        console.error(
+          `[JobTrack Agent] Failed for user ${user.name || user.id}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+
+    if (!DRY_RUN) {
+      saveScoredCache(scoredCache);
+    }
+    return;
+  }
+
+  // Single-user fallback mode (local CLI or legacy JOBTRACK_API_KEY)
+  const masterPath = path.resolve(process.cwd(), "agent/master-resume.json");
+  if (!fs.existsSync(masterPath)) {
+    throw new Error(
+      "Missing agent/master-resume.json. Provide it locally, via MASTER_RESUME_JSON_B64 secret, or enable multi-user mode via JOBTRACK_RUNNER_SECRET.",
+    );
+  }
+  const masterResume = JSON.parse(fs.readFileSync(masterPath, "utf8"));
+
+  const { minFitScore, minScoreSource, resumePreferences } =
+    await resolveAgentConfig();
+
+  console.log(
+    `[JobTrack Agent] Running in SINGLE-USER mode (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${minFitScore} [${minScoreSource}], track=${resumePreferences.preferredTrack}, aiSummary=${resumePreferences.aiSummaryTailoring}, notifyOnEmpty=${NOTIFY_ON_EMPTY})`,
+  );
+
+  const existing = await fetchExistingApplications();
+  const allRawJobs = await scrapeAllRawBoards();
+
+  await processUserDiscovery({
+    userId: "",
+    userLabel: masterResume.contact?.fullName || "JobTrack Agent",
+    masterResume,
+    geminiApiKey: GEMINI_API_KEY,
+    minFitScore,
+    resumePreferences,
+    existingUrls: existing.urls,
+    existingKeys: existing.keys,
+    allRawJobs,
+    scoredCache,
+    mode: "single",
+  });
+
+  if (!DRY_RUN) {
+    saveScoredCache(scoredCache);
   }
 }
 

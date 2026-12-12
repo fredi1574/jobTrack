@@ -48,15 +48,17 @@ jobs:
       - name: Install Vercel Blob client (for attaching tailored PDFs)
         run: npm install --no-save @vercel/blob
 
-      - name: Restore master-resume.json from GitHub Secret
+      - name: Restore master-resume.json from GitHub Secret (single-user fallback)
         env:
           MASTER_RESUME_JSON_B64: ${{ secrets.MASTER_RESUME_JSON_B64 }}
+          JOBTRACK_RUNNER_SECRET: ${{ secrets.JOBTRACK_RUNNER_SECRET }}
         run: |
-          if [ -z "$MASTER_RESUME_JSON_B64" ]; then
-            echo "Error: MASTER_RESUME_JSON_B64 secret is not set."
+          if [ -n "$MASTER_RESUME_JSON_B64" ]; then
+            echo "$MASTER_RESUME_JSON_B64" | base64 --decode > agent/master-resume.json
+          elif [ -z "$JOBTRACK_RUNNER_SECRET" ]; then
+            echo "Error: Set either JOBTRACK_RUNNER_SECRET (multi-user mode) or MASTER_RESUME_JSON_B64 (single-user mode)."
             exit 1
           fi
-          echo "$MASTER_RESUME_JSON_B64" | base64 --decode > agent/master-resume.json
 
       - name: Restore & save 14-day scored-jobs cache
         uses: actions/cache@v4
@@ -69,6 +71,7 @@ jobs:
       - name: Run JobTrack Discovery & Resume Tailoring Agent
         env:
           JOBTRACK_BASE_URL: ${{ secrets.JOBTRACK_BASE_URL }}
+          JOBTRACK_RUNNER_SECRET: ${{ secrets.JOBTRACK_RUNNER_SECRET }}
           JOBTRACK_API_KEY: ${{ secrets.JOBTRACK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}

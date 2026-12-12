@@ -95,6 +95,7 @@ export const registerSchema = z.object({
     .string()
     .min(8, "Password must be at least 8 characters long.")
     .max(72, "Password must be at most 72 characters long."),
+  inviteCode: z.string().trim().max(100).optional().or(z.literal("")),
 });
 
 export function formatZodFieldErrors(

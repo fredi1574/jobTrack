@@ -2,6 +2,7 @@
 
 import { hashApiKey } from "@/lib/api-auth";
 import { getServerAuthSession } from "@/lib/auth";
+import { encryptSecret, maskApiKey } from "@/lib/crypto";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import {
@@ -215,5 +216,117 @@ export async function updateResumePreferences(input: ResumePreferences) {
       success: false as const,
       error: "Failed to save resume preferences.",
     };
+  }
+}
+
+export async function updateGeminiApiKey(rawKey: string) {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const trimmed = rawKey.trim();
+  if (trimmed.length < 16 || trimmed.length > 200) {
+    return {
+      success: false as const,
+      error: "Please enter a valid Google Gemini API key.",
+    };
+  }
+
+  try {
+    const encrypted = encryptSecret(trimmed);
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: { geminiApiKeyEncrypted: encrypted },
+    });
+    revalidatePath("/settings");
+    return {
+      success: true as const,
+      masked: maskApiKey(trimmed),
+    };
+  } catch (error) {
+    console.error("Failed to save Gemini API key:", error);
+    return {
+      success: false as const,
+      error: "Failed to encrypt and save Gemini API key.",
+    };
+  }
+}
+
+export async function clearGeminiApiKey() {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: { geminiApiKeyEncrypted: null },
+    });
+    revalidatePath("/settings");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Failed to remove Gemini API key:", error);
+    return { success: false as const, error: "Failed to remove Gemini API key." };
+  }
+}
+
+export async function updateMasterResumeJson(jsonText: string) {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const trimmed = jsonText.trim();
+  if (!trimmed) {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: { masterResume: Prisma.DbNull },
+    });
+    revalidatePath("/settings");
+    return { success: true as const };
+  }
+
+  if (trimmed.length > 100_000) {
+    return {
+      success: false as const,
+      error: "Resume JSON is too large (max 100 KB).",
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {
+      success: false as const,
+      error: "Invalid JSON syntax. Please check commas and quotes.",
+    };
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    !(parsed as { contact?: { fullName?: string } }).contact?.fullName
+  ) {
+    return {
+      success: false as const,
+      error:
+        'Master resume JSON must be an object containing at least "contact.fullName".',
+    };
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: { masterResume: parsed as Prisma.InputJsonValue },
+    });
+    revalidatePath("/settings");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Failed to save master resume:", error);
+    return { success: false as const, error: "Failed to save master resume." };
   }
 }

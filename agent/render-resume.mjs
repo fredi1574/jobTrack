@@ -35,9 +35,15 @@ const override = overridePath
     )
   : {};
 
-const trackConfig = master.tracks[track] ?? master.tracks.fullstack;
-const headline = override.headline || trackConfig.headline;
-const summary = override.summary || trackConfig.summary;
+const trackConfig =
+  master.tracks?.[track] ??
+  master.tracks?.fullstack ??
+  Object.values(master.tracks || {})[0] ?? {
+    headline: "",
+    summary: "",
+  };
+const headline = override.headline || trackConfig.headline || "";
+const summary = override.summary || trackConfig.summary || "";
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -77,7 +83,7 @@ function getOrderedSkillGroups(skillsObj, trackName) {
 }
 
 const baseSkillGroups =
-  override.skillGroups || getOrderedSkillGroups(master.skills, track);
+  override.skillGroups || getOrderedSkillGroups(master.skills || {}, track);
 const highlightedSkills = Array.isArray(override.highlightedSkills)
   ? override.highlightedSkills
       .map((s) => String(s || "").trim())
@@ -103,11 +109,11 @@ function sortByTrackRelevance(bullets, trackName) {
   });
 }
 
-const experienceHtml = master.experience
+const experienceHtml = (master.experience || [])
   .map((exp) => {
-    const orderedBullets = sortByTrackRelevance(exp.bullets, track);
+    const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
     const items = orderedBullets
-      .map((b) => `<li>${escapeHtml(b.text)}</li>`)
+      .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
       .join("\n          ");
     return `
       <div class="entry">
@@ -126,17 +132,18 @@ const experienceHtml = master.experience
   })
   .join("\n");
 
-const projectsHtml = master.projects
+const projectsHtml = (master.projects || [])
   .map((proj) => {
-    const orderedBullets = sortByTrackRelevance(proj.bullets, track);
+    const orderedBullets = sortByTrackRelevance(proj.bullets || [], track);
     const items = orderedBullets
-      .map((b) => `<li>${escapeHtml(b.text)}</li>`)
+      .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
       .join("\n          ");
+    const techList = Array.isArray(proj.tech) ? proj.tech.join(", ") : "";
     return `
       <div class="entry">
         <div class="entry-header">
           <span class="entry-title">${escapeHtml(proj.name)}</span>
-          <span class="entry-tech">${escapeHtml(proj.tech.join(", "))}</span>
+          <span class="entry-tech">${escapeHtml(techList)}</span>
         </div>
         <ul>
           ${items}
@@ -145,7 +152,7 @@ const projectsHtml = master.projects
   })
   .join("\n");
 
-const educationHtml = master.education
+const educationHtml = (master.education || [])
   .map(
     (edu) => `
       <div class="entry-header">
@@ -158,6 +165,28 @@ const educationHtml = master.education
       </div>`,
   )
   .join("\n");
+
+const contact = master.contact || {};
+const contactParts = [];
+if (contact.email) {
+  contactParts.push(
+    `<a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a>`,
+  );
+}
+if (contact.phone) contactParts.push(escapeHtml(contact.phone));
+if (contact.location) contactParts.push(escapeHtml(contact.location));
+if (contact.linkedin) {
+  contactParts.push(
+    `<a href="${escapeHtml(contact.linkedin)}">LinkedIn</a>`,
+  );
+}
+if (contact.github) {
+  contactParts.push(`<a href="${escapeHtml(contact.github)}">GitHub</a>`);
+}
+const contactLineHtml = contactParts.join("\n      &nbsp;|&nbsp;\n      ");
+const languagesList = Array.isArray(master.languages)
+  ? master.languages.filter(Boolean)
+  : [];
 
 const skillsHtml = skillGroups
   .map(
@@ -299,50 +328,22 @@ const html = `<!DOCTYPE html>
 </head>
 <body>
   <header>
-    <h1>${escapeHtml(master.contact.fullName)}</h1>
-    <div class="headline">${escapeHtml(headline)}</div>
-    <div class="contact-line">
-      <a href="mailto:${escapeHtml(master.contact.email)}">${escapeHtml(master.contact.email)}</a>
-      &nbsp;|&nbsp;
-      ${escapeHtml(master.contact.phone)}
-      &nbsp;|&nbsp;
-      ${escapeHtml(master.contact.location)}
-      &nbsp;|&nbsp;
-      <a href="${escapeHtml(master.contact.linkedin)}">LinkedIn</a>
-      &nbsp;|&nbsp;
-      <a href="${escapeHtml(master.contact.github)}">GitHub</a>
-    </div>
+    <h1>${escapeHtml(contact.fullName || "Candidate")}</h1>
+    ${headline ? `<div class="headline">${escapeHtml(headline)}</div>` : ""}
+    ${contactLineHtml ? `<div class="contact-line">\n      ${contactLineHtml}\n    </div>` : ""}
   </header>
 
-  <section>
-    <h2>Summary</h2>
-    <p class="summary">${escapeHtml(summary)}</p>
-  </section>
+  ${summary ? `<section>\n    <h2>Summary</h2>\n    <p class="summary">${escapeHtml(summary)}</p>\n  </section>` : ""}
 
-  <section>
-    <h2>Technical Skills</h2>
-    ${skillsHtml}
-  </section>
+  ${skillsHtml ? `<section>\n    <h2>Technical Skills</h2>\n    ${skillsHtml}\n  </section>` : ""}
 
-  <section>
-    <h2>Experience</h2>
-    ${experienceHtml}
-  </section>
+  ${experienceHtml ? `<section>\n    <h2>Experience</h2>\n    ${experienceHtml}\n  </section>` : ""}
 
-  <section>
-    <h2>Projects</h2>
-    ${projectsHtml}
-  </section>
+  ${projectsHtml ? `<section>\n    <h2>Projects</h2>\n    ${projectsHtml}\n  </section>` : ""}
 
-  <section>
-    <h2>Education</h2>
-    ${educationHtml}
-  </section>
+  ${educationHtml ? `<section>\n    <h2>Education</h2>\n    ${educationHtml}\n  </section>` : ""}
 
-  <section>
-    <h2>Languages</h2>
-    <div class="languages">${escapeHtml(master.languages.join("  |  "))}</div>
-  </section>
+  ${languagesList.length > 0 ? `<section>\n    <h2>Languages</h2>\n    <div class="languages">${escapeHtml(languagesList.join("  |  "))}</div>\n  </section>` : ""}
 </body>
 </html>`;
 
