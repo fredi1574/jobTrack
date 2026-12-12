@@ -21,10 +21,15 @@ on:
         default: "5"
         type: string
       min_score:
-        description: "Minimum AI match score (0-100) to notify and save"
+        description: "Optional override for min AI match score (0-100); leave blank to use Telegram/Settings value"
         required: false
-        default: "70"
+        default: ""
         type: string
+      notify_on_empty:
+        description: "Send a Telegram summary even when 0 new jobs match"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   discover-and-tailor:
@@ -53,6 +58,14 @@ jobs:
           fi
           echo "$MASTER_RESUME_JSON_B64" | base64 --decode > agent/master-resume.json
 
+      - name: Restore & save 14-day scored-jobs cache
+        uses: actions/cache@v4
+        with:
+          path: agent/.cache/scored-jobs.json
+          key: jobtrack-scored-cache-${{ github.run_id }}
+          restore-keys: |
+            jobtrack-scored-cache-
+
       - name: Run JobTrack Discovery & Resume Tailoring Agent
         env:
           JOBTRACK_BASE_URL: ${{ secrets.JOBTRACK_BASE_URL }}
@@ -61,7 +74,8 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
           MAX_JOBS_PER_RUN: ${{ inputs.max_jobs || '5' }}
-          MIN_FIT_SCORE: ${{ inputs.min_score || '70' }}
+          MIN_FIT_SCORE: ${{ inputs.min_score }}
+          NOTIFY_ON_EMPTY: ${{ inputs.notify_on_empty || 'false' }}
         run: node agent/discover-jobs.mjs
 
       - name: Upload Tailored Resume PDFs as Workflow Artifact

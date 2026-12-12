@@ -27,6 +27,12 @@ const notificationSettingsSchema = z.object({
       (val) => !val || /^-?\d+$/.test(val),
       "Telegram Chat ID must be numeric (e.g. 123456789).",
     ),
+  agentMinFitScore: z.coerce
+    .number()
+    .int("Minimum fit score must be a whole number.")
+    .min(0, "Minimum fit score must be between 0 and 100.")
+    .max(100, "Minimum fit score must be between 0 and 100.")
+    .optional(),
 });
 
 export async function createApiKey(name: string) {
@@ -109,6 +115,7 @@ export async function revokeApiKey(id: string) {
 
 export async function updateNotificationSettings(input: {
   telegramChatId: string;
+  agentMinFitScore?: number;
 }) {
   const session = await getServerAuthSession();
   if (!session?.user?.id) {
@@ -128,6 +135,9 @@ export async function updateNotificationSettings(input: {
       where: { id: session.user.id },
       data: {
         telegramChatId: parsed.data.telegramChatId || null,
+        ...(parsed.data.agentMinFitScore !== undefined
+          ? { agentMinFitScore: parsed.data.agentMinFitScore }
+          : {}),
       },
     });
     revalidatePath("/settings");

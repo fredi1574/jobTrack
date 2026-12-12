@@ -41,6 +41,7 @@ interface ApiKeyItem {
 interface SettingsClientProps {
   initialSettings: {
     telegramChatId: string;
+    agentMinFitScore: number;
     telegramBotConfigured: boolean;
     telegramBotUsername: string;
     apiKeys: ApiKeyItem[];
@@ -70,6 +71,9 @@ export default function SettingsClient({
   );
   const [savedChatId, setSavedChatId] = useState(
     initialSettings.telegramChatId,
+  );
+  const [agentMinFitScore, setAgentMinFitScore] = useState(
+    String(initialSettings.agentMinFitScore),
   );
 
   const [isCreatingKey, startCreateKey] = useTransition();
@@ -126,13 +130,25 @@ export default function SettingsClient({
 
   const handleSaveNotifications = (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedScore = Number(agentMinFitScore);
+    if (
+      agentMinFitScore.trim() === "" ||
+      !Number.isInteger(parsedScore) ||
+      parsedScore < 0 ||
+      parsedScore > 100
+    ) {
+      toast.error("Minimum AI fit score must be a whole number between 0 and 100.");
+      return;
+    }
+
     startSaveNotif(async () => {
       const res = await updateNotificationSettings({
         telegramChatId,
+        agentMinFitScore: parsedScore,
       });
       if (res.success) {
         setSavedChatId(telegramChatId.trim());
-        toast.success("Telegram notification settings saved.");
+        toast.success("Telegram & agent settings saved.");
       } else {
         toast.error(res.error || "Failed to save settings.");
       }
@@ -390,6 +406,32 @@ export default function SettingsClient({
               <p className="text-muted-foreground text-xs">
                 Numbers only (do not enter your @username). Leave blank and save
                 to disable Telegram alerts.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="agentMinFitScore">
+                Minimum AI Match Score (0–100)
+              </Label>
+              <Input
+                id="agentMinFitScore"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                placeholder="70"
+                value={agentMinFitScore}
+                onChange={(e) => setAgentMinFitScore(e.target.value)}
+                className="max-w-36"
+              />
+              <p className="text-muted-foreground text-xs">
+                Only jobs scoring at or above this threshold will be saved and
+                sent to Telegram. You can also change this anytime in Telegram
+                with{" "}
+                <code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
+                  /minscore
+                </code>
+                .
               </p>
             </div>
 

@@ -68,6 +68,29 @@ function formatTodayUtc(): string {
   return `${day}/${month}/${year}`;
 }
 
+const MIN_SCORE_PRESETS = [55, 60, 65, 70, 75, 80] as const;
+
+function buildMinScoreButtons(currentScore: number): TelegramInlineButton[][] {
+  const buttons: TelegramInlineButton[] = MIN_SCORE_PRESETS.map((score) => ({
+    text: score === currentScore ? `• ${score} •` : String(score),
+    callback_data: `minscore:${score}`,
+  }));
+  return [buttons.slice(0, 3), buttons.slice(3)];
+}
+
+function buildMinScoreMessage(currentScore: number, updated = false): string {
+  const header = updated
+    ? `*🎯 Minimum AI Fit Score Updated: ${currentScore}/100*`
+    : `*🎯 Minimum AI Fit Score: ${currentScore}/100*`;
+  return [
+    header,
+    "",
+    "Only jobs scoring at or above this threshold will be saved to JobTrack and sent to Telegram.",
+    "",
+    "Tap a preset below, or send `/minscore <0-100>` (e.g. `/minscore 65`).",
+  ].join("\n");
+}
+
 export async function POST(request: NextRequest) {
   if (!verifyWebhookSecret(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -98,18 +121,119 @@ export async function POST(request: NextRequest) {
         `Your numeric Telegram Chat ID is: \`${messageChatId}\``,
         "",
         `Tap the number above to copy it, paste it into JobTrack → *Settings* (${appUrl}/settings), and click *Save Telegram Settings*.`,
+        "",
+        "Tip: Send `/minscore` anytime to view or change your minimum AI job match score.",
       ].join("\n"),
     );
     return NextResponse.json({ ok: true });
   }
 
-  // Handle inline button taps: "apply:<applicationId>" or "skip:<applicationId>"
+  // Handle /minscore [0-100] (or /score [0-100]) to view or update the agent's minimum AI fit score
+  if (
+    messageChatId &&
+    (/^\/(minscore|score)(?:@\w+)?(?:\s+.*)?$/i.test(incomingText))
+  ) {
+    const userId = await resolveUserIdByChatId(String(messageChatId));
+    if (!userId) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        "Your Telegram Chat ID is not linked to a JobTrack account yet. Send `/id` to get your Chat ID and save it in JobTrack Settings.",
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const parts = incomingText.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { agentMinFitScore: true },
+      });
+      const currentScore = user?.agentMinFitScore ?? 70;
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildMinScoreMessage(currentScore, false),
+        buildMinScoreButtons(currentScore),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const rawVal = parts[1];
+    const parsedScore = Number(rawVal);
+    if (
+      !/^\d{1,3}$/.test(rawVal) ||
+      !Number.isInteger(parsedScore) ||
+      parsedScore < 0 ||
+      parsedScore > 100
+    ) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        "Please provide a whole number between `0` and `100`, e.g. `/minscore 65`.",
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { agentMinFitScore: parsedScore },
+    });
+
+    await sendTelegramDirectMessage(
+      messageChatId,
+      buildMinScoreMessage(parsedScore, true),
+      buildMinScoreButtons(parsedScore),
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  // Handle inline button taps: "minscore:<0-100>", "apply:<id>", "save:<id>", or "skip:<id>"
   const cb = update.callback_query;
   if (cb?.id && cb.data && cb.message?.chat?.id) {
     const chatId = String(cb.message.chat.id);
     const messageId = cb.message.message_id;
-    const [action, applicationId] = cb.data.split(":", 2);
+    const [action, payload] = cb.data.split(":", 2);
 
+    if (action === "minscore") {
+      const score = Number(payload);
+      if (
+        !payload ||
+        !/^\d{1,3}$/.test(payload) ||
+        !Number.isInteger(score) ||
+        score < 0 ||
+        score > 100
+      ) {
+        await answerTelegramCallbackQuery(cb.id, "Invalid score value.");
+        return NextResponse.json({ ok: true });
+      }
+
+      const userId = await resolveUserIdByChatId(chatId);
+      if (!userId) {
+        await answerTelegramCallbackQuery(
+          cb.id,
+          "Your Telegram Chat ID is not linked in JobTrack Settings.",
+          true,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      await prisma.user.update({
+        where: { id: userId },
+        data: { agentMinFitScore: score },
+      });
+
+      await answerTelegramCallbackQuery(
+        cb.id,
+        `🎯 Minimum fit score set to ${score}/100`,
+      );
+      await editTelegramMessage(
+        chatId,
+        messageId,
+        buildMinScoreMessage(score, true),
+        buildMinScoreButtons(score),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const applicationId = payload;
     if (
       !applicationId ||
       (action !== "apply" && action !== "save" && action !== "skip")

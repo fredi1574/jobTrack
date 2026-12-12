@@ -47,13 +47,19 @@ loadLocalEnv();
 
 const cliArgs = process.argv.slice(2);
 const DRY_RUN = cliArgs.includes("--dry-run") || process.env.DRY_RUN === "true";
+const NOTIFY_ON_EMPTY = process.env.NOTIFY_ON_EMPTY === "true";
 const maxIdx = cliArgs.indexOf("--max");
 const MAX_JOBS = Number(
   (maxIdx !== -1 ? cliArgs[maxIdx + 1] : null) ||
     process.env.MAX_JOBS_PER_RUN ||
     5,
 );
-const MIN_FIT_SCORE = Number(process.env.MIN_FIT_SCORE || 70);
+const RAW_MIN_FIT_SCORE_OVERRIDE = (process.env.MIN_FIT_SCORE || "").trim();
+const CACHE_TTL_DAYS = 14;
+const SCORED_CACHE_PATH = path.resolve(
+  process.cwd(),
+  "agent/.cache/scored-jobs.json",
+);
 
 const BASE_URL = (process.env.JOBTRACK_BASE_URL || "http://localhost:3000")
   .trim()
@@ -173,6 +179,72 @@ async function fetchExistingApplications() {
     keys.add(normalizeKey(app.company, app.position));
   }
   return { urls, keys };
+}
+
+async function resolveMinFitScore() {
+  if (RAW_MIN_FIT_SCORE_OVERRIDE !== "") {
+    const parsed = Number(RAW_MIN_FIT_SCORE_OVERRIDE);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
+      return { score: Math.round(parsed), source: "env/input override" };
+    }
+  }
+
+  if (API_KEY) {
+    try {
+      const config = await fetchJson(`${BASE_URL}/api/v1/agent-config`, {
+        headers: { Authorization: `Bearer ${API_KEY}` },
+      });
+      const parsed = Number(config?.minFitScore);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
+        return { score: Math.round(parsed), source: "JobTrack account settings" };
+      }
+    } catch (err) {
+      console.warn(
+        `Could not fetch /api/v1/agent-config (${err.message}) — falling back to default 70.`,
+      );
+    }
+  }
+
+  return { score: 70, source: "default" };
+}
+
+function loadScoredCache() {
+  if (!fs.existsSync(SCORED_CACHE_PATH)) return {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(SCORED_CACHE_PATH, "utf8"));
+    if (!raw || typeof raw !== "object") return {};
+    const cutoffMs = Date.now() - CACHE_TTL_DAYS * 24 * 60 * 60 * 1000;
+    const pruned = {};
+    for (const [url, entry] of Object.entries(raw)) {
+      if (
+        entry &&
+        typeof entry.score === "number" &&
+        typeof entry.seenAt === "string"
+      ) {
+        const ts = Date.parse(entry.seenAt);
+        if (!Number.isNaN(ts) && ts >= cutoffMs) {
+          pruned[url] = { score: entry.score, seenAt: entry.seenAt };
+        }
+      }
+    }
+    return pruned;
+  } catch (err) {
+    console.warn("Could not read scored-jobs cache:", err.message);
+    return {};
+  }
+}
+
+function saveScoredCache(cache) {
+  try {
+    fs.mkdirSync(path.dirname(SCORED_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(
+      SCORED_CACHE_PATH,
+      JSON.stringify(cache, null, 2),
+      "utf8",
+    );
+  } catch (err) {
+    console.warn("Could not save scored-jobs cache:", err.message);
+  }
 }
 
 async function discoverFromGreenhouse() {
@@ -502,10 +574,10 @@ Only include postings with real, direct http(s) career/job URLs you actually fou
   }
 }
 
-async function scoreAndTailorCandidates(candidates, masterResume) {
-  if (candidates.length === 0) return [];
+async function scoreAndTailorCandidates(candidates, masterResume, minFitScore) {
+  if (candidates.length === 0) return { matches: [], allScored: [] };
   if (!GEMINI_API_KEY) {
-    return candidates.slice(0, MAX_JOBS).map((c) => ({
+    const fallback = candidates.slice(0, MAX_JOBS).map((c) => ({
       ...c,
       fitScore: 75,
       track: /\b(devops|infra|sre|platform|automation)\b/i.test(c.position)
@@ -514,6 +586,7 @@ async function scoreAndTailorCandidates(candidates, masterResume) {
       whyFit: "Matched target keywords and location criteria.",
       tailoredSummary: null,
     }));
+    return { matches: fallback, allScored: fallback };
   }
 
   const prompt = `You are a career assistant evaluating job postings for Fredi Bulshtein.
@@ -565,17 +638,15 @@ Return a JSON array of objects with:
   });
 
   const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) return [];
+  if (!Array.isArray(parsed)) return { matches: [], allScored: [] };
 
-  return parsed
+  const allScored = parsed
     .filter(
       (item) =>
         typeof item.index === "number" &&
         candidates[item.index] &&
-        Number(item.fitScore) >= MIN_FIT_SCORE,
+        Number.isFinite(Number(item.fitScore)),
     )
-    .sort((a, b) => Number(b.fitScore) - Number(a.fitScore))
-    .slice(0, MAX_JOBS)
     .map((item) => ({
       ...candidates[item.index],
       fitScore: Number(item.fitScore),
@@ -588,6 +659,13 @@ Return a JSON array of objects with:
           ? item.tailoredSummary.trim()
           : null,
     }));
+
+  const matches = allScored
+    .filter((item) => item.fitScore >= minFitScore)
+    .sort((a, b) => b.fitScore - a.fitScore)
+    .slice(0, MAX_JOBS);
+
+  return { matches, allScored };
 }
 
 async function uploadPdfToVercelBlob(pdfPath) {
@@ -702,7 +780,7 @@ async function sendJobAlertNotifications(createdJobs) {
   }
 }
 
-async function sendEmptyRunNotification({ totalRaw, freshCount }) {
+async function sendEmptyRunNotification({ totalRaw, freshCount, minFitScore }) {
   if (!API_KEY) return;
   await fetchJson(`${BASE_URL}/api/v1/notify`, {
     method: "POST",
@@ -712,7 +790,7 @@ async function sendEmptyRunNotification({ totalRaw, freshCount }) {
     },
     body: JSON.stringify({
       title: "JobTrack Check Complete — 0 new matches",
-      message: `Checked ${totalRaw} openings (${freshCount} new after deduplication) with minimum score ${MIN_FIT_SCORE}/100.\nNo new high-fit roles matched this run.`,
+      message: `Checked ${totalRaw} openings (${freshCount} new after deduplication) with minimum score ${minFitScore}/100.\nNo new high-fit roles matched this run.`,
     }),
   });
 }
@@ -726,8 +804,16 @@ async function main() {
   }
   const masterResume = JSON.parse(fs.readFileSync(masterPath, "utf8"));
 
+  const { score: minFitScore, source: minScoreSource } =
+    await resolveMinFitScore();
+
   console.log(
-    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${MIN_FIT_SCORE})`,
+    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${minFitScore} [${minScoreSource}], notifyOnEmpty=${NOTIFY_ON_EMPTY})`,
+  );
+
+  const scoredCache = loadScoredCache();
+  console.log(
+    `[JobTrack Agent] Loaded ${Object.keys(scoredCache).length} cached scored job(s) (${CACHE_TTL_DAYS}-day TTL).`,
   );
 
   const existing = await fetchExistingApplications();
@@ -758,43 +844,78 @@ async function main() {
     `[JobTrack Agent] Raw candidates — Greenhouse: ${ghJobs.length}, Lever: ${leverJobs.length}, Ashby: ${ashbyJobs.length}, Remotive: ${remotiveJobs.length}, LinkedIn: ${linkedInJobs.length}, Gemini Search: ${searchJobs.length}`,
   );
 
-  // Deduplicate across sources & against existing JobTrack entries
+  // Deduplicate across sources, existing JobTrack entries, and cached low-scoring jobs
   const seenUrls = new Set(existing.urls);
   const seenKeys = new Set(existing.keys);
   const freshCandidates = [];
+  let skippedFromCache = 0;
 
   for (const job of allRaw) {
     const normUrl = String(job.url || "").trim().toLowerCase();
     const normKey = normalizeKey(job.company, job.position);
     if (!normUrl || seenUrls.has(normUrl) || seenKeys.has(normKey)) continue;
+
+    const cached = scoredCache[normUrl];
+    if (cached && cached.score < minFitScore) {
+      skippedFromCache += 1;
+      seenUrls.add(normUrl);
+      seenKeys.add(normKey);
+      continue;
+    }
+
     seenUrls.add(normUrl);
     seenKeys.add(normKey);
     freshCandidates.push(job);
   }
 
   console.log(
-    `[JobTrack Agent] Fresh deduplicated candidates: ${freshCandidates.length}`,
+    `[JobTrack Agent] Fresh deduplicated candidates: ${freshCandidates.length} (skipped ${skippedFromCache} below-threshold cached job(s))`,
   );
 
   if (freshCandidates.length === 0) {
-    console.log("[JobTrack Agent] No new matching jobs found today.");
+    console.log("[JobTrack Agent] No new matching jobs found this run.");
     if (!DRY_RUN) {
-      await sendEmptyRunNotification({
-        totalRaw: allRaw.length,
-        freshCount: 0,
-      });
+      saveScoredCache(scoredCache);
+      if (NOTIFY_ON_EMPTY) {
+        await sendEmptyRunNotification({
+          totalRaw: allRaw.length,
+          freshCount: 0,
+          minFitScore,
+        });
+      }
     }
     return;
   }
 
   // Evaluate top 25 candidates with Gemini
-  const rankedMatches = await scoreAndTailorCandidates(
+  const { matches: rankedMatches, allScored } = await scoreAndTailorCandidates(
     freshCandidates.slice(0, 25),
     masterResume,
+    minFitScore,
   );
 
+  // Record below-threshold jobs in the 14-day score-aware cache so we don't re-score them
+  const nowIso = new Date().toISOString();
+  let newlyCachedCount = 0;
+  for (const item of allScored) {
+    const normUrl = String(item.url || "").trim().toLowerCase();
+    if (!normUrl) continue;
+    if (item.fitScore < minFitScore) {
+      scoredCache[normUrl] = { score: item.fitScore, seenAt: nowIso };
+      newlyCachedCount += 1;
+    } else if (scoredCache[normUrl]) {
+      delete scoredCache[normUrl];
+    }
+  }
+  if (!DRY_RUN) {
+    saveScoredCache(scoredCache);
+    console.log(
+      `[JobTrack Agent] Cached ${newlyCachedCount} below-threshold job(s) (total cached: ${Object.keys(scoredCache).length}).`,
+    );
+  }
+
   console.log(
-    `[JobTrack Agent] Selected ${rankedMatches.length} high-fit matches (score >= ${MIN_FIT_SCORE}).`,
+    `[JobTrack Agent] Selected ${rankedMatches.length} high-fit matches (score >= ${minFitScore}).`,
   );
 
   const createdJobs = [];
@@ -832,13 +953,20 @@ async function main() {
       `[JobTrack Agent] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
     );
   } else if (!DRY_RUN && createdJobs.length === 0) {
-    await sendEmptyRunNotification({
-      totalRaw: allRaw.length,
-      freshCount: freshCandidates.length,
-    });
-    console.log(
-      `[JobTrack Agent] 0 matches >= ${MIN_FIT_SCORE} — sent short summary note to Telegram.`,
-    );
+    if (NOTIFY_ON_EMPTY) {
+      await sendEmptyRunNotification({
+        totalRaw: allRaw.length,
+        freshCount: freshCandidates.length,
+        minFitScore,
+      });
+      console.log(
+        `[JobTrack Agent] 0 matches >= ${minFitScore} — sent short summary note to Telegram.`,
+      );
+    } else {
+      console.log(
+        `[JobTrack Agent] 0 matches >= ${minFitScore} — silent run (NOTIFY_ON_EMPTY=false).`,
+      );
+    }
   } else if (DRY_RUN) {
     console.log(
       `[JobTrack Agent] Dry run complete — generated ${createdJobs.length} PDF(s) in agent/resumes/ without modifying JobTrack.`,
