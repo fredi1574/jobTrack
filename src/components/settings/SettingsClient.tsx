@@ -31,6 +31,7 @@ import {
   Bell,
   Bot,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileText,
@@ -388,116 +389,13 @@ export default function SettingsClient({
     <div className="container mx-auto max-w-4xl space-y-6 p-4 md:p-6 lg:p-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-          Settings & Agent API
+          Settings
         </h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
-          Generate personal API keys and configure phone push notifications for
-          your JobTrack agent.
+          Connect Telegram alerts, add your free Gemini API key, upload your
+          resume, and customize AI job discovery.
         </p>
       </div>
-
-      {/* API Keys Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <KeyRound className="text-primary size-5" />
-            Agent API Keys
-          </CardTitle>
-          <CardDescription>
-            Use a Bearer token in your GitHub Actions or local Antigravity agent
-            to read and log applications into your account.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form
-            onSubmit={handleCreateKey}
-            className="flex flex-col gap-2 sm:flex-row"
-          >
-            <Input
-              placeholder="Key name (e.g. GitHub Actions, Antigravity Local)"
-              value={newKeyName}
-              onChange={(e) => setNewKeyName(e.target.value)}
-              disabled={isCreatingKey}
-              className="flex-1"
-            />
-            <Button type="submit" disabled={isCreatingKey}>
-              <Plus className="size-4" />
-              {isCreatingKey ? "Generating..." : "Generate Key"}
-            </Button>
-          </form>
-
-          {newlyCreatedKey && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5">
-              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                Save this API key now — for security, it will never be displayed
-                again:
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                <code className="bg-background border-border flex-1 overflow-x-auto rounded-md border px-2.5 py-1.5 font-mono text-xs">
-                  {newlyCreatedKey}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleCopyKey}
-                >
-                  {copiedKey ? (
-                    <>
-                      <Check className="size-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3.5" />
-                      Copy
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {apiKeys.length === 0 ? (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-              No API keys yet. Generate one above to connect your agent.
-            </p>
-          ) : (
-            <div className="border-border divide-border divide-y rounded-lg border">
-              {apiKeys.map((key) => (
-                <div
-                  key={key.id}
-                  className="flex flex-col justify-between gap-2 p-3 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{key.name}</p>
-                    <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                      <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px]">
-                        {key.keyPrefix}••••••••
-                      </code>
-                      <span className="mx-2">•</span>
-                      Created {formatDate(key.createdAt)}
-                      <span className="mx-2">•</span>
-                      Last used: {formatDate(key.lastUsedAt)}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={revokingId === key.id}
-                    onClick={() => handleRevokeKey(key.id)}
-                    className="self-start text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 sm:self-center dark:text-rose-400"
-                  >
-                    <Trash2 className="size-3.5" />
-                    {revokingId === key.id ? "Revoking..." : "Revoke"}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Telegram Phone Notifications Card */}
       <Card>
@@ -676,175 +574,6 @@ export default function SettingsClient({
         </CardContent>
       </Card>
 
-      {/* Resume Tailoring Preferences Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <FileText className="text-primary size-5" />
-            Resume Tailoring Preferences
-          </CardTitle>
-          <CardDescription>
-            Customize how the discovery agent scores roles and tailors your PDF
-            resume. Changes stay synced with Telegram{" "}
-            <code className="bg-muted text-foreground rounded px-1 py-0.5 font-mono text-xs">
-              /resume
-            </code>
-            .
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSaveResumePreferences} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="preferredTrack">Preferred Resume Track</Label>
-                <select
-                  id="preferredTrack"
-                  value={preferredTrack}
-                  onChange={(e) =>
-                    setPreferredTrack(e.target.value as ResumeTrack)
-                  }
-                  className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
-                >
-                  {RESUME_TRACKS.map((track) => (
-                    <option key={track} value={track}>
-                      {formatTrackLabel(track)}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-muted-foreground text-xs">
-                  Auto lets Gemini choose the best track per job, or lock a
-                  specific track.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="aiSummaryTailoring">AI Summary Tailoring</Label>
-                <div className="flex h-9 items-center gap-2.5">
-                  <input
-                    id="aiSummaryTailoring"
-                    type="checkbox"
-                    checked={aiSummaryTailoring}
-                    onChange={(e) => setAiSummaryTailoring(e.target.checked)}
-                    className="accent-primary size-4 rounded"
-                  />
-                  <span className="text-sm">
-                    {aiSummaryTailoring
-                      ? "Enabled — tailor summary per job"
-                      : "Disabled — use master-resume summary"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="customHeadline">
-                Custom Headline Override (optional)
-              </Label>
-              <Input
-                id="customHeadline"
-                maxLength={120}
-                placeholder="Leave blank to use default track headline"
-                value={customHeadline}
-                onChange={(e) => setCustomHeadline(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="highlightedSkills">
-                Highlighted / Extra Skills (comma-separated, max 15)
-              </Label>
-              <Input
-                id="highlightedSkills"
-                placeholder="e.g. Docker, Terraform, GitHub Actions, Kubernetes"
-                value={highlightedSkillsText}
-                onChange={(e) => setHighlightedSkillsText(e.target.value)}
-              />
-              <p className="text-muted-foreground text-xs">
-                Featured at the top of your Technical Skills section and shared
-                with Gemini when scoring roles.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="tailoringNote">
-                Custom AI Tailoring Instructions (optional)
-              </Label>
-              <textarea
-                id="tailoringNote"
-                rows={3}
-                maxLength={400}
-                placeholder='e.g. "Emphasize Docker & CI/CD automation, keep summary under 2 sentences."'
-                value={tailoringNote}
-                onChange={(e) => setTailoringNote(e.target.value)}
-                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
-              />
-            </div>
-
-            <div className="border-border space-y-4 border-t pt-4">
-              <div>
-                <p className="text-sm font-medium">
-                  Job Discovery Filters (optional)
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  Leave any field blank to use JobTrack&apos;s default Israel /
-                  Remote Junior DevOps &amp; Full-Stack filters.
-                </p>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="targetRoles">
-                    Target Role Keywords (comma-separated)
-                  </Label>
-                  <Input
-                    id="targetRoles"
-                    placeholder="e.g. devops, full stack, backend, python, react"
-                    value={targetRolesText}
-                    onChange={(e) => setTargetRolesText(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="excludeRoles">
-                    Excluded Role Keywords (comma-separated)
-                  </Label>
-                  <Input
-                    id="excludeRoles"
-                    placeholder="e.g. senior, staff, principal, manager, intern"
-                    value={excludeRolesText}
-                    onChange={(e) => setExcludeRolesText(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="targetLocations">
-                  Target Locations (comma-separated)
-                </Label>
-                <Input
-                  id="targetLocations"
-                  placeholder="e.g. israel, tel aviv, herzliya, remote"
-                  value={targetLocationsText}
-                  onChange={(e) => setTargetLocationsText(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button type="submit" disabled={isSavingResume}>
-                {isSavingResume ? "Saving..." : "Save Resume Preferences"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isSavingResume}
-                onClick={handleResetResumePreferences}
-              >
-                <RotateCcw className="size-3.5" />
-                Reset Defaults
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
       {/* Gemini API Key (BYOK) Card */}
       <Card>
         <CardHeader>
@@ -1011,6 +740,175 @@ export default function SettingsClient({
         </CardContent>
       </Card>
 
+      {/* Resume Tailoring Preferences Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <FileText className="text-primary size-5" />
+            Resume Tailoring &amp; Job Filters (Optional)
+          </CardTitle>
+          <CardDescription>
+            Customize how the discovery agent scores roles and tailors your PDF
+            resume. Changes stay synced with Telegram{" "}
+            <code className="bg-muted text-foreground rounded px-1 py-0.5 font-mono text-xs">
+              /resume
+            </code>
+            .
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveResumePreferences} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="preferredTrack">Preferred Resume Track</Label>
+                <select
+                  id="preferredTrack"
+                  value={preferredTrack}
+                  onChange={(e) =>
+                    setPreferredTrack(e.target.value as ResumeTrack)
+                  }
+                  className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+                >
+                  {RESUME_TRACKS.map((track) => (
+                    <option key={track} value={track}>
+                      {formatTrackLabel(track)}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-muted-foreground text-xs">
+                  Auto lets Gemini choose the best track per job, or lock a
+                  specific track.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="aiSummaryTailoring">AI Summary Tailoring</Label>
+                <div className="flex h-9 items-center gap-2.5">
+                  <input
+                    id="aiSummaryTailoring"
+                    type="checkbox"
+                    checked={aiSummaryTailoring}
+                    onChange={(e) => setAiSummaryTailoring(e.target.checked)}
+                    className="accent-primary size-4 rounded"
+                  />
+                  <span className="text-sm">
+                    {aiSummaryTailoring
+                      ? "Enabled — tailor summary per job"
+                      : "Disabled — use master-resume summary"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="customHeadline">
+                Custom Headline Override (optional)
+              </Label>
+              <Input
+                id="customHeadline"
+                maxLength={120}
+                placeholder="Leave blank to use default track headline"
+                value={customHeadline}
+                onChange={(e) => setCustomHeadline(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="highlightedSkills">
+                Highlighted / Extra Skills (comma-separated, max 15)
+              </Label>
+              <Input
+                id="highlightedSkills"
+                placeholder="e.g. Docker, Terraform, GitHub Actions, Kubernetes"
+                value={highlightedSkillsText}
+                onChange={(e) => setHighlightedSkillsText(e.target.value)}
+              />
+              <p className="text-muted-foreground text-xs">
+                Featured at the top of your Technical Skills section and shared
+                with Gemini when scoring roles.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tailoringNote">
+                Custom AI Tailoring Instructions (optional)
+              </Label>
+              <textarea
+                id="tailoringNote"
+                rows={3}
+                maxLength={400}
+                placeholder='e.g. "Emphasize Docker & CI/CD automation, keep summary under 2 sentences."'
+                value={tailoringNote}
+                onChange={(e) => setTailoringNote(e.target.value)}
+                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+              />
+            </div>
+
+            <div className="border-border space-y-4 border-t pt-4">
+              <div>
+                <p className="text-sm font-medium">
+                  Job Discovery Filters (optional)
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  Leave any field blank to use JobTrack&apos;s default Israel /
+                  Remote Junior DevOps &amp; Full-Stack filters.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="targetRoles">
+                    Target Role Keywords (comma-separated)
+                  </Label>
+                  <Input
+                    id="targetRoles"
+                    placeholder="e.g. devops, full stack, backend, python, react"
+                    value={targetRolesText}
+                    onChange={(e) => setTargetRolesText(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="excludeRoles">
+                    Excluded Role Keywords (comma-separated)
+                  </Label>
+                  <Input
+                    id="excludeRoles"
+                    placeholder="e.g. senior, staff, principal, manager, intern"
+                    value={excludeRolesText}
+                    onChange={(e) => setExcludeRolesText(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="targetLocations">
+                  Target Locations (comma-separated)
+                </Label>
+                <Input
+                  id="targetLocations"
+                  placeholder="e.g. israel, tel aviv, herzliya, remote"
+                  value={targetLocationsText}
+                  onChange={(e) => setTargetLocationsText(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button type="submit" disabled={isSavingResume}>
+                {isSavingResume ? "Saving..." : "Save Resume Preferences"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSavingResume}
+                onClick={handleResetResumePreferences}
+              >
+                <RotateCcw className="size-3.5" />
+                Reset Defaults
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
       {/* Owner-Only Invite Friends Card */}
       {initialSettings.isOwner && (
         <Card className="border-primary/30">
@@ -1162,43 +1060,173 @@ export default function SettingsClient({
         </Card>
       )}
 
-      {/* Quick Start Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Bot className="text-primary size-5" />
-            Connecting Your Agent
-          </CardTitle>
-          <CardDescription>
-            How any JobTrack user connects a GitHub Actions or local Antigravity
-            agent to their account.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <ol className="text-muted-foreground list-inside list-decimal space-y-1.5">
-            <li>Generate a personal API key above and copy it.</li>
-            <li>
-              Save your Telegram Chat ID and click{" "}
-              <strong className="text-foreground">Send Test Message</strong>.
-            </li>
-            <li>
-              Pass{" "}
-              <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
-                Authorization: Bearer &lt;your-key&gt;
-              </code>{" "}
-              to{" "}
-              <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
-                /api/v1/applications
-              </code>{" "}
-              and{" "}
-              <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
-                /api/v1/notify
-              </code>
-              .
-            </li>
-          </ol>
-        </CardContent>
-      </Card>
+      {/* Advanced / Developer API (Collapsed by default) */}
+      <details className="group border-border bg-card rounded-xl border shadow-xs">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 select-none">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="text-muted-foreground size-4" />
+            <div>
+              <p className="text-sm font-semibold">
+                Advanced / Developer API
+              </p>
+              <p className="text-muted-foreground text-xs">
+                Optional personal API keys for external scripts, local CLI runs,
+                or AI agents (not needed for normal use).
+              </p>
+            </div>
+          </div>
+          <ChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+        </summary>
+        <div className="border-border space-y-6 border-t p-6">
+          {/* API Keys Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <KeyRound className="text-primary size-5" />
+                Agent API Keys
+              </CardTitle>
+              <CardDescription>
+                Use a Bearer token in local scripts, Antigravity, or custom
+                automations to read and log applications into your account.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={handleCreateKey}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
+                <Input
+                  placeholder="Key name (e.g. Local CLI, Antigravity, n8n)"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                  disabled={isCreatingKey}
+                  className="flex-1"
+                />
+                <Button type="submit" disabled={isCreatingKey}>
+                  <Plus className="size-4" />
+                  {isCreatingKey ? "Generating..." : "Generate Key"}
+                </Button>
+              </form>
+
+              {newlyCreatedKey && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    Save this API key now — for security, it will never be
+                    displayed again:
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <code className="bg-background border-border flex-1 overflow-x-auto rounded-md border px-2.5 py-1.5 font-mono text-xs">
+                      {newlyCreatedKey}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyKey}
+                    >
+                      {copiedKey ? (
+                        <>
+                          <Check className="size-3.5 text-emerald-600" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3.5" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {apiKeys.length === 0 ? (
+                <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
+                  No API keys yet. Generate one above if you want to connect an
+                  external script or agent.
+                </p>
+              ) : (
+                <div className="border-border divide-border divide-y rounded-lg border">
+                  {apiKeys.map((key) => (
+                    <div
+                      key={key.id}
+                      className="flex flex-col justify-between gap-2 p-3 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {key.name}
+                        </p>
+                        <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+                          <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px]">
+                            {key.keyPrefix}••••••••
+                          </code>
+                          <span className="mx-2">•</span>
+                          Created {formatDate(key.createdAt)}
+                          <span className="mx-2">•</span>
+                          Last used: {formatDate(key.lastUsedAt)}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={revokingId === key.id}
+                        onClick={() => handleRevokeKey(key.id)}
+                        className="self-start text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 sm:self-center dark:text-rose-400"
+                      >
+                        <Trash2 className="size-3.5" />
+                        {revokingId === key.id ? "Revoking..." : "Revoke"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Quick Start Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Bot className="text-primary size-5" />
+                Connecting External Agents
+              </CardTitle>
+              <CardDescription>
+                How developers connect a local CLI or custom agent to the
+                JobTrack REST API.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <ol className="text-muted-foreground list-inside list-decimal space-y-1.5">
+                <li>Generate a personal API key above and copy it.</li>
+                <li>
+                  Pass{" "}
+                  <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
+                    Authorization: Bearer &lt;your-key&gt;
+                  </code>{" "}
+                  to{" "}
+                  <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
+                    /api/v1/applications
+                  </code>
+                  ,{" "}
+                  <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
+                    /api/v1/contacts
+                  </code>
+                  ,{" "}
+                  <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
+                    /api/v1/agent-config
+                  </code>
+                  , and{" "}
+                  <code className="bg-muted text-foreground rounded px-1.5 py-0.5 text-xs">
+                    /api/v1/notify
+                  </code>
+                  .
+                </li>
+              </ol>
+            </CardContent>
+          </Card>
+        </div>
+      </details>
     </div>
   );
 }
