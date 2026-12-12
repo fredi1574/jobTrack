@@ -181,13 +181,52 @@ async function fetchExistingApplications() {
   return { urls, keys };
 }
 
-async function resolveMinFitScore() {
-  if (RAW_MIN_FIT_SCORE_OVERRIDE !== "") {
-    const parsed = Number(RAW_MIN_FIT_SCORE_OVERRIDE);
-    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
-      return { score: Math.round(parsed), source: "env/input override" };
-    }
+const DEFAULT_RESUME_PREFERENCES = {
+  preferredTrack: "auto",
+  aiSummaryTailoring: true,
+  customHeadline: null,
+  highlightedSkills: [],
+  tailoringNote: null,
+};
+
+function normalizeResumePreferences(raw) {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_RESUME_PREFERENCES, highlightedSkills: [] };
   }
+  const validTracks = ["auto", "devops", "fullstack", "backend", "frontend"];
+  const preferredTrack = validTracks.includes(raw.preferredTrack)
+    ? raw.preferredTrack
+    : "auto";
+  const aiSummaryTailoring =
+    typeof raw.aiSummaryTailoring === "boolean" ? raw.aiSummaryTailoring : true;
+  const customHeadline =
+    typeof raw.customHeadline === "string" && raw.customHeadline.trim()
+      ? raw.customHeadline.trim().slice(0, 120)
+      : null;
+  const highlightedSkills = Array.isArray(raw.highlightedSkills)
+    ? raw.highlightedSkills
+        .map((s) => String(s || "").trim())
+        .filter(Boolean)
+        .slice(0, 15)
+    : [];
+  const tailoringNote =
+    typeof raw.tailoringNote === "string" && raw.tailoringNote.trim()
+      ? raw.tailoringNote.trim().slice(0, 400)
+      : null;
+
+  return {
+    preferredTrack,
+    aiSummaryTailoring,
+    customHeadline,
+    highlightedSkills,
+    tailoringNote,
+  };
+}
+
+async function resolveAgentConfig() {
+  let minFitScore = 70;
+  let minScoreSource = "default";
+  let resumePreferences = { ...DEFAULT_RESUME_PREFERENCES, highlightedSkills: [] };
 
   if (API_KEY) {
     try {
@@ -196,16 +235,28 @@ async function resolveMinFitScore() {
       });
       const parsed = Number(config?.minFitScore);
       if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
-        return { score: Math.round(parsed), source: "JobTrack account settings" };
+        minFitScore = Math.round(parsed);
+        minScoreSource = "JobTrack account settings";
+      }
+      if (config?.resumePreferences) {
+        resumePreferences = normalizeResumePreferences(config.resumePreferences);
       }
     } catch (err) {
       console.warn(
-        `Could not fetch /api/v1/agent-config (${err.message}) — falling back to default 70.`,
+        `Could not fetch /api/v1/agent-config (${err.message}) — falling back to defaults.`,
       );
     }
   }
 
-  return { score: 70, source: "default" };
+  if (RAW_MIN_FIT_SCORE_OVERRIDE !== "") {
+    const parsed = Number(RAW_MIN_FIT_SCORE_OVERRIDE);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
+      minFitScore = Math.round(parsed);
+      minScoreSource = "env/input override";
+    }
+  }
+
+  return { minFitScore, minScoreSource, resumePreferences };
 }
 
 function loadScoredCache() {
@@ -574,20 +625,54 @@ Only include postings with real, direct http(s) career/job URLs you actually fou
   }
 }
 
-async function scoreAndTailorCandidates(candidates, masterResume, minFitScore) {
+async function scoreAndTailorCandidates(
+  candidates,
+  masterResume,
+  minFitScore,
+  resumePreferences,
+) {
   if (candidates.length === 0) return { matches: [], allScored: [] };
+  const forcedTrack =
+    resumePreferences.preferredTrack &&
+    resumePreferences.preferredTrack !== "auto"
+      ? resumePreferences.preferredTrack
+      : null;
+
   if (!GEMINI_API_KEY) {
     const fallback = candidates.slice(0, MAX_JOBS).map((c) => ({
       ...c,
       fitScore: 75,
-      track: /\b(devops|infra|sre|platform|automation)\b/i.test(c.position)
-        ? "devops"
-        : "fullstack",
+      track:
+        forcedTrack ||
+        (/\b(devops|infra|sre|platform|automation)\b/i.test(c.position)
+          ? "devops"
+          : "fullstack"),
       whyFit: "Matched target keywords and location criteria.",
       tailoredSummary: null,
     }));
     return { matches: fallback, allScored: fallback };
   }
+
+  const prefLines = [];
+  if (forcedTrack) {
+    prefLines.push(
+      `- User prefers the "${forcedTrack}" resume track (favor roles aligned with "${forcedTrack}").`,
+    );
+  }
+  if (resumePreferences.highlightedSkills.length > 0) {
+    prefLines.push(
+      `- Highlighted / emphasized skills to prioritize where relevant: ${resumePreferences.highlightedSkills.join(", ")}.`,
+    );
+  }
+  if (resumePreferences.tailoringNote) {
+    prefLines.push(
+      `- Custom user tailoring instructions: ${resumePreferences.tailoringNote}`,
+    );
+  }
+  const userPrefsSection =
+    prefLines.length > 0
+      ? `\nUSER RESUME PREFERENCES:\n${prefLines.join("\n")}\n`
+      : "";
 
   const prompt = `You are a career assistant evaluating job postings for Fredi Bulshtein.
 
@@ -607,7 +692,7 @@ PRIORITY TRACKS:
 - Primary emphasis: "devops" (DevOps / Infrastructure Automation) and "fullstack" (Full-Stack TypeScript/React/Next.js/Node.js/PostgreSQL)
 - Secondary: "backend" and "frontend"
 - Target level: Junior / Entry-Level (0-2 years, including ~1 year at E&A Financial Systems with 3+ months in DevOps).
-
+${userPrefsSection}
 CANDIDATE JOB POSTINGS:
 ${JSON.stringify(
   candidates.map((c, idx) => ({
@@ -650,12 +735,16 @@ Return a JSON array of objects with:
     .map((item) => ({
       ...candidates[item.index],
       fitScore: Number(item.fitScore),
-      track: ["devops", "fullstack", "backend", "frontend"].includes(item.track)
-        ? item.track
-        : "fullstack",
+      track:
+        forcedTrack ||
+        (["devops", "fullstack", "backend", "frontend"].includes(item.track)
+          ? item.track
+          : "fullstack"),
       whyFit: String(item.whyFit || ""),
       tailoredSummary:
-        typeof item.tailoredSummary === "string" && item.tailoredSummary.trim()
+        resumePreferences.aiSummaryTailoring &&
+        typeof item.tailoredSummary === "string" &&
+        item.tailoredSummary.trim()
           ? item.tailoredSummary.trim()
           : null,
     }));
@@ -686,7 +775,7 @@ async function uploadPdfToVercelBlob(pdfPath) {
   }
 }
 
-function generateTailoredPdf(job) {
+function generateTailoredPdf(job, resumePreferences) {
   const dateStamp = new Date().toISOString().slice(0, 10);
   const fileName = `${dateStamp}_${slugify(job.company)}_${slugify(job.position)}.pdf`;
   const outPath = path.resolve(process.cwd(), "agent/resumes", fileName);
@@ -699,15 +788,26 @@ function generateTailoredPdf(job) {
     outPath,
   ];
 
+  const overridePayload = {};
+  if (resumePreferences.aiSummaryTailoring && job.tailoredSummary) {
+    overridePayload.summary = job.tailoredSummary;
+  }
+  if (resumePreferences.customHeadline) {
+    overridePayload.headline = resumePreferences.customHeadline;
+  }
+  if (resumePreferences.highlightedSkills.length > 0) {
+    overridePayload.highlightedSkills = resumePreferences.highlightedSkills;
+  }
+
   let tmpOverride = null;
-  if (job.tailoredSummary) {
+  if (Object.keys(overridePayload).length > 0) {
     tmpOverride = path.join(
       os.tmpdir(),
       `jobtrack-override-${crypto.randomUUID()}.json`,
     );
     fs.writeFileSync(
       tmpOverride,
-      JSON.stringify({ summary: job.tailoredSummary }, null, 2),
+      JSON.stringify(overridePayload, null, 2),
       "utf8",
     );
     cmdArgs.push("--override", tmpOverride);
@@ -804,11 +904,11 @@ async function main() {
   }
   const masterResume = JSON.parse(fs.readFileSync(masterPath, "utf8"));
 
-  const { score: minFitScore, source: minScoreSource } =
-    await resolveMinFitScore();
+  const { minFitScore, minScoreSource, resumePreferences } =
+    await resolveAgentConfig();
 
   console.log(
-    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${minFitScore} [${minScoreSource}], notifyOnEmpty=${NOTIFY_ON_EMPTY})`,
+    `[JobTrack Agent] Starting run (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}, minScore=${minFitScore} [${minScoreSource}], track=${resumePreferences.preferredTrack}, aiSummary=${resumePreferences.aiSummaryTailoring}, notifyOnEmpty=${NOTIFY_ON_EMPTY})`,
   );
 
   const scoredCache = loadScoredCache();
@@ -892,6 +992,7 @@ async function main() {
     freshCandidates.slice(0, 25),
     masterResume,
     minFitScore,
+    resumePreferences,
   );
 
   // Record below-threshold jobs in the 14-day score-aware cache so we don't re-score them
@@ -921,7 +1022,7 @@ async function main() {
   const createdJobs = [];
 
   for (const job of rankedMatches) {
-    const { outPath, fileName } = generateTailoredPdf(job);
+    const { outPath, fileName } = generateTailoredPdf(job, resumePreferences);
     console.log(
       `  • [${job.fitScore}] ${job.company} — ${job.position} (${job.track}) → ${fileName}`,
     );

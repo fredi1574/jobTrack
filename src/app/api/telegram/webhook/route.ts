@@ -6,6 +6,16 @@ import {
   type TelegramInlineButton,
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import {
+  DEFAULT_RESUME_PREFERENCES,
+  formatTrackLabel,
+  normalizeResumePreferences,
+  RESUME_TRACKS,
+  resumePreferencesSchema,
+  type ResumePreferences,
+  type ResumeTrack,
+} from "@/lib/resume-preferences";
+import { Prisma } from "@prisma/client";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -91,6 +101,93 @@ function buildMinScoreMessage(currentScore: number, updated = false): string {
   ].join("\n");
 }
 
+function buildResumeMenuMessage(
+  prefs: ResumePreferences,
+  statusBanner?: string,
+): string {
+  const lines = [
+    statusBanner
+      ? `*📄 Resume Preferences — ${escapeTelegramMarkdown(statusBanner)}*`
+      : "*📄 Resume Preferences*",
+    "",
+    `• *Track:* ${escapeTelegramMarkdown(formatTrackLabel(prefs.preferredTrack))}`,
+    `• *AI Summary Tailoring:* ${prefs.aiSummaryTailoring ? "ON" : "OFF"}`,
+    `• *Custom Headline:* ${prefs.customHeadline ? escapeTelegramMarkdown(prefs.customHeadline) : "_Default (from track)_"}`,
+    `• *Highlighted Skills:* ${prefs.highlightedSkills.length > 0 ? escapeTelegramMarkdown(prefs.highlightedSkills.join(", ")) : "_None_"}`,
+    `• *AI Tailoring Note:* ${prefs.tailoringNote ? escapeTelegramMarkdown(prefs.tailoringNote) : "_None_"}`,
+    "",
+    "*Quick text commands:*",
+    "`/resume headline <text | clear>`",
+    "`/resume skills <a, b, c | add <x> | remove <x> | clear>`",
+    "`/resume note <text | clear>`",
+  ];
+  return lines.join("\n");
+}
+
+function buildResumeMenuButtons(
+  prefs: ResumePreferences,
+): TelegramInlineButton[][] {
+  return [
+    [
+      {
+        text: `🎯 Track: ${formatTrackLabel(prefs.preferredTrack)}`,
+        callback_data: "resume:track_menu",
+      },
+    ],
+    [
+      {
+        text: `✨ AI Summary: ${prefs.aiSummaryTailoring ? "ON" : "OFF"}`,
+        callback_data: "resume:toggle_summary",
+      },
+      {
+        text: "♻️ Reset Defaults",
+        callback_data: "resume:reset",
+      },
+    ],
+  ];
+}
+
+function buildResumeTrackButtons(
+  currentTrack: ResumeTrack,
+): TelegramInlineButton[][] {
+  const trackButtons: TelegramInlineButton[] = RESUME_TRACKS.map((track) => ({
+    text:
+      track === currentTrack
+        ? `• ${formatTrackLabel(track)} •`
+        : formatTrackLabel(track),
+    callback_data: `resume_track:${track}`,
+  }));
+  return [
+    trackButtons.slice(0, 2),
+    trackButtons.slice(2, 5),
+    [{ text: "⬅️ Back to Resume Menu", callback_data: "resume:menu" }],
+  ];
+}
+
+async function getUserResumePreferences(
+  userId: string,
+): Promise<ResumePreferences> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { resumePreferences: true },
+  });
+  return normalizeResumePreferences(user?.resumePreferences);
+}
+
+async function saveUserResumePreferences(
+  userId: string,
+  prefs: ResumePreferences,
+): Promise<ResumePreferences> {
+  const normalized = resumePreferencesSchema.parse(prefs);
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      resumePreferences: normalized as unknown as Prisma.InputJsonValue,
+    },
+  });
+  return normalized;
+}
+
 export async function POST(request: NextRequest) {
   if (!verifyWebhookSecret(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -122,8 +219,222 @@ export async function POST(request: NextRequest) {
         "",
         `Tap the number above to copy it, paste it into JobTrack → *Settings* (${appUrl}/settings), and click *Save Telegram Settings*.`,
         "",
-        "Tip: Send `/minscore` anytime to view or change your minimum AI job match score.",
+        "Tip: Send `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
       ].join("\n"),
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  // Handle /help
+  if (messageChatId && /^\/help(?:@\w+)?$/i.test(incomingText)) {
+    await sendTelegramDirectMessage(
+      messageChatId,
+      [
+        "*JobTrack Bot Commands* 🤖",
+        "",
+        "• `/resume` — View & customize resume track, AI summary, headline, highlighted skills, and AI note",
+        "• `/minscore` — View or change your minimum AI job match score (0–100)",
+        "• `/id` — Show your numeric Telegram Chat ID",
+      ].join("\n"),
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  // Handle /resume [subcommand]
+  if (
+    messageChatId &&
+    /^\/resume(?:@\w+)?(?:\s+[\s\S]*)?$/i.test(incomingText)
+  ) {
+    const userId = await resolveUserIdByChatId(String(messageChatId));
+    if (!userId) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        "Your Telegram Chat ID is not linked to a JobTrack account yet. Send `/id` to get your Chat ID and save it in JobTrack Settings.",
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const rest = incomingText.replace(/^\/resume(?:@\w+)?\s*/i, "").trim();
+    const current = await getUserResumePreferences(userId);
+
+    if (!rest) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(current),
+        buildResumeMenuButtons(current),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const firstSpace = rest.search(/\s/);
+    const sub = (firstSpace === -1 ? rest : rest.slice(0, firstSpace)).toLowerCase();
+    const arg = firstSpace === -1 ? "" : rest.slice(firstSpace).trim();
+
+    if (sub === "reset") {
+      const saved = await saveUserResumePreferences(userId, {
+        ...DEFAULT_RESUME_PREFERENCES,
+        highlightedSkills: [],
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(saved, "Reset to Defaults"),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "track") {
+      const candidate = arg.toLowerCase() as ResumeTrack;
+      if (!RESUME_TRACKS.includes(candidate)) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          `Choose a track: ${RESUME_TRACKS.map((t) => `\`${t}\``).join(", ")}.\nExample: \`/resume track devops\``,
+          buildResumeTrackButtons(current.preferredTrack),
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        preferredTrack: candidate,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(saved, `Track set to ${formatTrackLabel(candidate)}`),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "summary") {
+      const normalized = arg.toLowerCase();
+      if (normalized !== "on" && normalized !== "off") {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Use `/resume summary on` or `/resume summary off`.",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        aiSummaryTailoring: normalized === "on",
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(
+          saved,
+          `AI Summary Tailoring ${saved.aiSummaryTailoring ? "ON" : "OFF"}`,
+        ),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "headline") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Send `/resume headline <your custom headline>` or `/resume headline clear`.",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const nextHeadline =
+        arg.toLowerCase() === "clear" ? null : arg.slice(0, 120);
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        customHeadline: nextHeadline,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(
+          saved,
+          nextHeadline ? "Headline Updated" : "Headline Cleared",
+        ),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "note") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Send `/resume note <instructions for Gemini>` or `/resume note clear`.\nExample: `/resume note Emphasize Docker, CI/CD, and Terraform; keep summary under 2 sentences`",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const nextNote = arg.toLowerCase() === "clear" ? null : arg.slice(0, 400);
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        tailoringNote: nextNote,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(
+          saved,
+          nextNote ? "AI Note Updated" : "AI Note Cleared",
+        ),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "skills") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          [
+            "Manage highlighted skills with:",
+            "• `/resume skills Docker, Kubernetes, Terraform` (replace list)",
+            "• `/resume skills add AWS`",
+            "• `/resume skills remove AWS`",
+            "• `/resume skills clear`",
+          ].join("\n"),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      let nextSkills = [...current.highlightedSkills];
+      const lowerArg = arg.toLowerCase();
+      if (lowerArg === "clear") {
+        nextSkills = [];
+      } else if (lowerArg.startsWith("add ")) {
+        const toAdd = arg
+          .slice(4)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        nextSkills = [...nextSkills, ...toAdd];
+      } else if (lowerArg.startsWith("remove ")) {
+        const toRemove = new Set(
+          arg
+            .slice(7)
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean),
+        );
+        nextSkills = nextSkills.filter((s) => !toRemove.has(s.toLowerCase()));
+      } else {
+        nextSkills = arg
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        highlightedSkills: nextSkills.slice(0, 15),
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildResumeMenuMessage(saved, "Highlighted Skills Updated"),
+        buildResumeMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    await sendTelegramDirectMessage(
+      messageChatId,
+      "Unknown `/resume` subcommand. Send `/resume` to open the menu.",
     );
     return NextResponse.json({ ok: true });
   }
@@ -230,6 +541,114 @@ export async function POST(request: NextRequest) {
         buildMinScoreMessage(score, true),
         buildMinScoreButtons(score),
       );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === "resume" || action === "resume_track") {
+      const userId = await resolveUserIdByChatId(chatId);
+      if (!userId) {
+        await answerTelegramCallbackQuery(
+          cb.id,
+          "Your Telegram Chat ID is not linked in JobTrack Settings.",
+          true,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      const current = await getUserResumePreferences(userId);
+
+      if (action === "resume" && payload === "menu") {
+        await answerTelegramCallbackQuery(cb.id, "Resume menu");
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildResumeMenuMessage(current),
+          buildResumeMenuButtons(current),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "resume" && payload === "track_menu") {
+        await answerTelegramCallbackQuery(cb.id, "Select preferred track");
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          [
+            "*🎯 Choose Preferred Resume Track*",
+            "",
+            "Select *Auto* to let Gemini pick the best track per job, or force a specific track for all tailored resumes.",
+          ].join("\n"),
+          buildResumeTrackButtons(current.preferredTrack),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "resume_track") {
+        const candidate = payload as ResumeTrack;
+        if (!RESUME_TRACKS.includes(candidate)) {
+          await answerTelegramCallbackQuery(cb.id, "Unknown track.");
+          return NextResponse.json({ ok: true });
+        }
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          preferredTrack: candidate,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `🎯 Track set to ${formatTrackLabel(candidate)}`,
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildResumeMenuMessage(
+            saved,
+            `Track set to ${formatTrackLabel(candidate)}`,
+          ),
+          buildResumeMenuButtons(saved),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "resume" && payload === "toggle_summary") {
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          aiSummaryTailoring: !current.aiSummaryTailoring,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `✨ AI Summary Tailoring: ${saved.aiSummaryTailoring ? "ON" : "OFF"}`,
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildResumeMenuMessage(
+            saved,
+            `AI Summary Tailoring ${saved.aiSummaryTailoring ? "ON" : "OFF"}`,
+          ),
+          buildResumeMenuButtons(saved),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "resume" && payload === "reset") {
+        const saved = await saveUserResumePreferences(userId, {
+          ...DEFAULT_RESUME_PREFERENCES,
+          highlightedSkills: [],
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          "♻️ Resume preferences reset to defaults",
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildResumeMenuMessage(saved, "Reset to Defaults"),
+          buildResumeMenuButtons(saved),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      await answerTelegramCallbackQuery(cb.id, "Unknown resume action.");
       return NextResponse.json({ ok: true });
     }
 

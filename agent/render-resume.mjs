@@ -76,8 +76,24 @@ function getOrderedSkillGroups(skillsObj, trackName) {
     .filter((g) => g && g.items.length > 0);
 }
 
-const skillGroups =
+const baseSkillGroups =
   override.skillGroups || getOrderedSkillGroups(master.skills, track);
+const highlightedSkills = Array.isArray(override.highlightedSkills)
+  ? override.highlightedSkills
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+  : [];
+const skillGroups =
+  !override.skillGroups && highlightedSkills.length > 0
+    ? [
+        {
+          key: "highlighted",
+          label: "Highlighted Skills",
+          items: highlightedSkills,
+        },
+        ...baseSkillGroups,
+      ]
+    : baseSkillGroups;
 
 function sortByTrackRelevance(bullets, trackName) {
   return [...bullets].sort((a, b) => {

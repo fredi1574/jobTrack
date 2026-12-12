@@ -4,6 +4,11 @@ import { hashApiKey } from "@/lib/api-auth";
 import { getServerAuthSession } from "@/lib/auth";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import {
+  resumePreferencesSchema,
+  type ResumePreferences,
+} from "@/lib/resume-preferences";
+import { Prisma } from "@prisma/client";
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -179,4 +184,36 @@ export async function sendTestNotification() {
     success: true as const,
     channels: result.channels,
   };
+}
+
+export async function updateResumePreferences(input: ResumePreferences) {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const parsed = resumePreferencesSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message || "Invalid resume preferences.",
+    };
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: {
+        resumePreferences: parsed.data as unknown as Prisma.InputJsonValue,
+      },
+    });
+    revalidatePath("/settings");
+    return { success: true as const, resumePreferences: parsed.data };
+  } catch (error) {
+    console.error("Failed to update resume preferences:", error);
+    return {
+      success: false as const,
+      error: "Failed to save resume preferences.",
+    };
+  }
 }

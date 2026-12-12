@@ -20,9 +20,10 @@ model User {
   emailVerified  DateTime?
   image          String?
   password       String?
-  telegramChatId   String?
-  ntfyTopicUrl     String?
-  agentMinFitScore Int           @default(70)
+  telegramChatId    String?
+  ntfyTopicUrl      String?
+  agentMinFitScore  Int           @default(70)
+  resumePreferences Json?
   accounts       Account[]
   sessions       Session[]
   applications   Application[]

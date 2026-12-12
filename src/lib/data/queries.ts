@@ -2,6 +2,7 @@ import "server-only";
 
 import { getServerAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizeResumePreferences } from "@/lib/resume-preferences";
 import type { Application, Contact } from "@prisma/client";
 
 export async function getCurrentUserApplications(): Promise<Application[]> {
@@ -47,6 +48,7 @@ export async function getCurrentUserAgentSettings() {
       select: {
         telegramChatId: true,
         agentMinFitScore: true,
+        resumePreferences: true,
       },
     }),
     prisma.apiKey.findMany({
@@ -65,6 +67,7 @@ export async function getCurrentUserAgentSettings() {
   return {
     telegramChatId: user?.telegramChatId ?? "",
     agentMinFitScore: user?.agentMinFitScore ?? 70,
+    resumePreferences: normalizeResumePreferences(user?.resumePreferences),
     telegramBotConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
     telegramBotUsername:
       process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || "",

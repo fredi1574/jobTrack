@@ -5,6 +5,7 @@ import {
   revokeApiKey,
   sendTestNotification,
   updateNotificationSettings,
+  updateResumePreferences,
 } from "@/app/actions/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,13 +18,22 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  DEFAULT_RESUME_PREFERENCES,
+  formatTrackLabel,
+  RESUME_TRACKS,
+  type ResumePreferences,
+  type ResumeTrack,
+} from "@/lib/resume-preferences";
+import {
   Bell,
   Bot,
   Check,
   Copy,
   ExternalLink,
+  FileText,
   KeyRound,
   Plus,
+  RotateCcw,
   Send,
   Trash2,
 } from "lucide-react";
@@ -42,6 +52,7 @@ interface SettingsClientProps {
   initialSettings: {
     telegramChatId: string;
     agentMinFitScore: number;
+    resumePreferences: ResumePreferences;
     telegramBotConfigured: boolean;
     telegramBotUsername: string;
     apiKeys: ApiKeyItem[];
@@ -76,10 +87,27 @@ export default function SettingsClient({
     String(initialSettings.agentMinFitScore),
   );
 
+  const [preferredTrack, setPreferredTrack] = useState<ResumeTrack>(
+    initialSettings.resumePreferences.preferredTrack,
+  );
+  const [aiSummaryTailoring, setAiSummaryTailoring] = useState(
+    initialSettings.resumePreferences.aiSummaryTailoring,
+  );
+  const [customHeadline, setCustomHeadline] = useState(
+    initialSettings.resumePreferences.customHeadline ?? "",
+  );
+  const [highlightedSkillsText, setHighlightedSkillsText] = useState(
+    initialSettings.resumePreferences.highlightedSkills.join(", "),
+  );
+  const [tailoringNote, setTailoringNote] = useState(
+    initialSettings.resumePreferences.tailoringNote ?? "",
+  );
+
   const [isCreatingKey, startCreateKey] = useTransition();
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [isSavingNotif, startSaveNotif] = useTransition();
   const [isTestingNotif, startTestNotif] = useTransition();
+  const [isSavingResume, startSaveResume] = useTransition();
 
   const handleCreateKey = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,6 +190,51 @@ export default function SettingsClient({
         toast.success("Test message sent! Check Telegram on your phone.");
       } else {
         toast.error(res.error || "Failed to send test message.");
+      }
+    });
+  };
+
+  const handleSaveResumePreferences = (e: React.FormEvent) => {
+    e.preventDefault();
+    const skills = highlightedSkillsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    startSaveResume(async () => {
+      const res = await updateResumePreferences({
+        preferredTrack,
+        aiSummaryTailoring,
+        customHeadline: customHeadline.trim() || null,
+        highlightedSkills: skills,
+        tailoringNote: tailoringNote.trim() || null,
+      });
+      if (res.success && res.resumePreferences) {
+        setHighlightedSkillsText(
+          res.resumePreferences.highlightedSkills.join(", "),
+        );
+        toast.success("Resume preferences saved (synced with Telegram /resume).");
+      } else {
+        toast.error(res.error || "Failed to save resume preferences.");
+      }
+    });
+  };
+
+  const handleResetResumePreferences = () => {
+    startSaveResume(async () => {
+      const res = await updateResumePreferences({
+        ...DEFAULT_RESUME_PREFERENCES,
+        highlightedSkills: [],
+      });
+      if (res.success) {
+        setPreferredTrack("auto");
+        setAiSummaryTailoring(true);
+        setCustomHeadline("");
+        setHighlightedSkillsText("");
+        setTailoringNote("");
+        toast.success("Resume preferences reset to defaults.");
+      } else {
+        toast.error(res.error || "Failed to reset resume preferences.");
       }
     });
   };
@@ -452,6 +525,128 @@ export default function SettingsClient({
               >
                 <Send className="size-3.5" />
                 {isTestingNotif ? "Sending..." : "Send Test Message"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Resume Tailoring Preferences Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <FileText className="text-primary size-5" />
+            Resume Tailoring Preferences
+          </CardTitle>
+          <CardDescription>
+            Customize how the discovery agent scores roles and tailors your PDF
+            resume. Changes stay synced with Telegram{" "}
+            <code className="bg-muted text-foreground rounded px-1 py-0.5 font-mono text-xs">
+              /resume
+            </code>
+            .
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveResumePreferences} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="preferredTrack">Preferred Resume Track</Label>
+                <select
+                  id="preferredTrack"
+                  value={preferredTrack}
+                  onChange={(e) =>
+                    setPreferredTrack(e.target.value as ResumeTrack)
+                  }
+                  className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+                >
+                  {RESUME_TRACKS.map((track) => (
+                    <option key={track} value={track}>
+                      {formatTrackLabel(track)}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-muted-foreground text-xs">
+                  Auto lets Gemini choose the best track per job, or lock a
+                  specific track.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="aiSummaryTailoring">AI Summary Tailoring</Label>
+                <div className="flex h-9 items-center gap-2.5">
+                  <input
+                    id="aiSummaryTailoring"
+                    type="checkbox"
+                    checked={aiSummaryTailoring}
+                    onChange={(e) => setAiSummaryTailoring(e.target.checked)}
+                    className="accent-primary size-4 rounded"
+                  />
+                  <span className="text-sm">
+                    {aiSummaryTailoring
+                      ? "Enabled — tailor summary per job"
+                      : "Disabled — use master-resume summary"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="customHeadline">
+                Custom Headline Override (optional)
+              </Label>
+              <Input
+                id="customHeadline"
+                maxLength={120}
+                placeholder="Leave blank to use default track headline"
+                value={customHeadline}
+                onChange={(e) => setCustomHeadline(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="highlightedSkills">
+                Highlighted / Extra Skills (comma-separated, max 15)
+              </Label>
+              <Input
+                id="highlightedSkills"
+                placeholder="e.g. Docker, Terraform, GitHub Actions, Kubernetes"
+                value={highlightedSkillsText}
+                onChange={(e) => setHighlightedSkillsText(e.target.value)}
+              />
+              <p className="text-muted-foreground text-xs">
+                Featured at the top of your Technical Skills section and shared
+                with Gemini when scoring roles.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tailoringNote">
+                Custom AI Tailoring Instructions (optional)
+              </Label>
+              <textarea
+                id="tailoringNote"
+                rows={3}
+                maxLength={400}
+                placeholder='e.g. "Emphasize Docker & CI/CD automation, keep summary under 2 sentences."'
+                value={tailoringNote}
+                onChange={(e) => setTailoringNote(e.target.value)}
+                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button type="submit" disabled={isSavingResume}>
+                {isSavingResume ? "Saving..." : "Save Resume Preferences"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSavingResume}
+                onClick={handleResetResumePreferences}
+              >
+                <RotateCcw className="size-3.5" />
+                Reset Defaults
               </Button>
             </div>
           </form>
