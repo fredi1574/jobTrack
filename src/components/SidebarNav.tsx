@@ -1,6 +1,14 @@
 "use client";
-import { ChartLine, List, Settings, Users } from "lucide-react";
-import Link from "next/link";
+import { cn } from "@/lib/utils";
+import {
+  ChartLine,
+  List,
+  Loader2,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 export const NAV_LINKS = [
@@ -26,6 +34,39 @@ export const NAV_LINKS = [
   },
 ];
 
+export function NavLinkContent({
+  icon: Icon,
+  label,
+  collapsed = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  collapsed?: boolean;
+}) {
+  const { pending } = useLinkStatus();
+
+  return (
+    <>
+      {pending && (
+        <span
+          aria-hidden="true"
+          className="bg-primary fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse"
+        />
+      )}
+      {pending ? (
+        <Loader2 className="text-primary size-4 shrink-0 animate-spin" />
+      ) : (
+        <Icon className="size-4 shrink-0" />
+      )}
+      {!collapsed && (
+        <span className={cn("truncate", pending && "text-foreground")}>
+          {label}
+        </span>
+      )}
+    </>
+  );
+}
+
 interface SidebarNavProps {
   collapsed?: boolean;
   onNavigate?: () => void;
@@ -42,7 +83,6 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
         </span>
       )}
       {NAV_LINKS.map((link) => {
-        const Icon = link.icon;
         const isActive = pathname === link.href;
         return (
           <Link
@@ -58,8 +98,11 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             }`}
           >
-            <Icon className="size-4 shrink-0" />
-            {!collapsed && <span>{link.text}</span>}
+            <NavLinkContent
+              icon={link.icon}
+              label={link.text}
+              collapsed={collapsed}
+            />
           </Link>
         );
       })}

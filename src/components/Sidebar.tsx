@@ -14,7 +14,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "./BrandLogo";
-import { SidebarNav } from "./SidebarNav";
+import { NavLinkContent, SidebarNav } from "./SidebarNav";
 import { Button } from "./ui/button";
 
 function getInitials(name?: string | null, email?: string | null): string {
@@ -148,8 +148,11 @@ export default function Sidebar() {
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
-          <Coffee className="size-4 shrink-0" />
-          {!collapsed && <span>Support</span>}
+          <NavLinkContent
+            icon={Coffee}
+            label="Support"
+            collapsed={collapsed}
+          />
         </Link>
         <Link
           href="/privacy"
@@ -162,8 +165,11 @@ export default function Sidebar() {
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
-          <Shield className="size-4 shrink-0" />
-          {!collapsed && <span>Privacy</span>}
+          <NavLinkContent
+            icon={Shield}
+            label="Privacy"
+            collapsed={collapsed}
+          />
         </Link>
 
         <button

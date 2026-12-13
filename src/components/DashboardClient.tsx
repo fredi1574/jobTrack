@@ -20,12 +20,32 @@ import {
   Hourglass,
   MessagesSquare,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import ApplicationList from "./ApplicationList";
 import DashboardHeader from "./DashboardHeader";
 import GlobalFilters from "./filters/GlobalFilters";
-import KanbanBoard from "./KanbanBoard";
-import ScheduleView from "./ScheduleView";
+import { Skeleton } from "./ui/skeleton";
+
+const KanbanBoard = dynamic(() => import("./KanbanBoard"), {
+  loading: () => (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <Skeleton key={i} className="h-72 w-full rounded-xl" />
+      ))}
+    </div>
+  ),
+});
+
+const ScheduleView = dynamic(() => import("./ScheduleView"), {
+  loading: () => (
+    <div className="space-y-3 p-4">
+      <Skeleton className="h-16 w-full rounded-lg" />
+      <Skeleton className="h-16 w-full rounded-lg" />
+      <Skeleton className="h-16 w-full rounded-lg" />
+    </div>
+  ),
+});
 
 export interface FilterState {
   status: string;
@@ -42,6 +62,7 @@ export default function DashboardClient({
 }) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     status: "",
     location: "",
@@ -180,7 +201,11 @@ export default function DashboardClient({
 
   return (
     <div className="relative">
-      <Drawer direction={isDesktop ? "right" : "bottom"}>
+      <Drawer
+        direction={isDesktop ? "right" : "bottom"}
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+      >
         <div className="container mx-auto max-w-7xl p-4 md:p-6 lg:p-8">
           <DashboardHeader
             dataForCsv={dataForCsv}
@@ -285,7 +310,7 @@ export default function DashboardClient({
               Your upcoming interviews &amp; follow-ups
             </DrawerDescription>
           </div>
-          <ScheduleView applications={initialApplications} />
+          {scheduleOpen && <ScheduleView applications={initialApplications} />}
         </DrawerContent>
       </Drawer>
     </div>
