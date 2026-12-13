@@ -639,22 +639,56 @@ async function callGemini(body, apiKey = GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
+  const maxRetries = 3;
+  let lastError;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        const err = new Error(
+          `Gemini API error (${res.status}): ${errText.slice(0, 300)}`,
+        );
+        if (attempt < maxRetries && RETRYABLE_HTTP_STATUSES.has(res.status)) {
+          lastError = err;
+          const delay = 3_000 * 2 ** attempt;
+          console.warn(
+            `[JobTrack Agent] Gemini returned HTTP ${res.status} — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${maxRetries})...`,
+          );
+          await new Promise((r) => setTimeout(r, delay));
+          continue;
+        }
+        throw err;
+      }
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      return parts.map((p) => p.text || "").join("\n").trim();
+    } catch (err) {
+      lastError = err;
+      if (
+        attempt < maxRetries &&
+        !String(err?.message || "").startsWith("Gemini API error (4")
+      ) {
+        const delay = 3_000 * 2 ** attempt;
+        console.warn(
+          `[JobTrack Agent] Gemini request failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${maxRetries})...`,
+        );
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+      throw err;
+    }
   }
-  const json = await res.json();
-  const parts = json?.candidates?.[0]?.content?.parts || [];
-  return parts.map((p) => p.text || "").join("\n").trim();
+  throw lastError;
 }
 
 async function discoverFromGeminiSearch() {
