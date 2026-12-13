@@ -192,10 +192,50 @@ async function saveUserResumePreferences(
   return normalized;
 }
 
+const TELEGRAM_BOT_COMMANDS = [
+  { command: "search", description: "Run an on-demand job search right now" },
+  {
+    command: "resume",
+    description: "Customize resume track, headline, skills & AI note",
+  },
+  {
+    command: "minscore",
+    description: "View or change your minimum AI match score (0-100)",
+  },
+  { command: "id", description: "Show your numeric Telegram Chat ID" },
+  { command: "help", description: "Show available bot commands" },
+];
+
+let botCommandsSynced = false;
+
+async function ensureTelegramBotCommands(): Promise<void> {
+  if (botCommandsSynced) return;
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return;
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${token}/setMyCommands`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commands: TELEGRAM_BOT_COMMANDS }),
+        signal: AbortSignal.timeout(5_000),
+      },
+    );
+    if (res.ok) {
+      botCommandsSynced = true;
+    }
+  } catch (err) {
+    console.warn("Could not sync Telegram bot menu commands:", err);
+  }
+}
+
 export async function POST(request: NextRequest) {
   if (!verifyWebhookSecret(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  await ensureTelegramBotCommands();
 
   let update: TelegramUpdate;
   try {
@@ -223,7 +263,7 @@ export async function POST(request: NextRequest) {
         "",
         `Tap the number above to copy it, paste it into JobTrack → *Settings* (${appUrl}/settings), and click *Save Telegram Settings*.`,
         "",
-        "Tip: Send `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
+        "Tip: Send `/search` to run a job search now, `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
       ].join("\n"),
     );
     return NextResponse.json({ ok: true });
