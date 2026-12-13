@@ -37,8 +37,10 @@ import {
   FileText,
   FileUp,
   KeyRound,
+  Loader2,
   Plus,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
   Trash2,
@@ -67,6 +69,7 @@ interface SettingsClientProps {
     appUrl: string;
     isOwnerFallbackEligible: boolean;
     masterResume: unknown;
+    manualSearchConfigured: boolean;
     telegramBotConfigured: boolean;
     telegramBotUsername: string;
     apiKeys: ApiKeyItem[];
@@ -140,6 +143,10 @@ export default function SettingsClient({
       : "",
   );
   const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [isRunningSearch, setIsRunningSearch] = useState(false);
+  const [searchTriggeredAt, setSearchTriggeredAt] = useState<string | null>(
+    null,
+  );
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
 
   const [isCreatingKey, startCreateKey] = useTransition();
@@ -385,16 +392,75 @@ export default function SettingsClient({
     }
   };
 
+  const handleRunJobSearchNow = async () => {
+    setIsRunningSearch(true);
+    try {
+      const res = await fetch("/api/agent/run", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to start job search.");
+        return;
+      }
+      setSearchTriggeredAt(
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      );
+      toast.success(
+        data.message ||
+          "Job search started! Check your dashboard or Telegram in 1–2 minutes.",
+      );
+    } catch {
+      toast.error("Failed to start job search. Please try again.");
+    } finally {
+      setIsRunningSearch(false);
+    }
+  };
+
   return (
     <div className="container mx-auto max-w-4xl space-y-6 p-4 md:p-6 lg:p-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-          Settings
-        </h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          Connect Telegram alerts, add your free Gemini API key, upload your
-          resume, and customize AI job discovery.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+            Settings
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Connect Telegram alerts, add your free Gemini API key, upload your
+            resume, and customize AI job discovery.
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-1 sm:items-end">
+          <Button
+            type="button"
+            onClick={handleRunJobSearchNow}
+            disabled={
+              isRunningSearch || !initialSettings.manualSearchConfigured
+            }
+            title={
+              !initialSettings.manualSearchConfigured
+                ? "Add GITHUB_ACTIONS_TOKEN in server environment variables to enable on-demand search"
+                : "Run the AI job discovery agent now for your account"
+            }
+            className="w-full sm:w-auto"
+          >
+            {isRunningSearch ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Search className="mr-2 size-4" />
+            )}
+            {isRunningSearch ? "Starting search..." : "Search Jobs Now"}
+          </Button>
+          {searchTriggeredAt ? (
+            <span className="text-xs text-emerald-600 dark:text-emerald-400">
+              Started at {searchTriggeredAt} — results arrive in 1–2 min
+            </span>
+          ) : !initialSettings.manualSearchConfigured ? (
+            <span className="text-muted-foreground text-xs">
+              Requires GITHUB_ACTIONS_TOKEN on server
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {/* Telegram Phone Notifications Card */}

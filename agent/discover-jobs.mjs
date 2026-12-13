@@ -48,6 +48,7 @@ loadLocalEnv();
 const cliArgs = process.argv.slice(2);
 const DRY_RUN = cliArgs.includes("--dry-run") || process.env.DRY_RUN === "true";
 const NOTIFY_ON_EMPTY = process.env.NOTIFY_ON_EMPTY === "true";
+const TARGET_USER_ID = (process.env.TARGET_USER_ID || "").trim();
 const maxIdx = cliArgs.indexOf("--max");
 const MAX_JOBS = Number(
   (maxIdx !== -1 ? cliArgs[maxIdx + 1] : null) ||
@@ -979,6 +980,26 @@ async function sendEmptyRunNotification({ totalRaw, freshCount, minFitScore }) {
   });
 }
 
+async function sendRunnerEmptyRunNotification(
+  userId,
+  { totalRaw, freshCount, minFitScore },
+) {
+  if (!RUNNER_SECRET || !userId) return;
+  await fetchJobTrackJson(`${BASE_URL}/api/v1/runner/notify-empty`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${RUNNER_SECRET}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      userId,
+      totalRaw,
+      freshCount,
+      minFitScore,
+    }),
+  });
+}
+
 async function dispatchRunnerJob(userId, job, resumeUrl, resumeFileName) {
   const notesLines = [
     `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
@@ -1079,12 +1100,20 @@ async function processUserDiscovery({
   );
 
   if (freshCandidates.length === 0) {
-    if (mode === "single" && !DRY_RUN && NOTIFY_ON_EMPTY) {
-      await sendEmptyRunNotification({
-        totalRaw: filteredJobs.length,
-        freshCount: 0,
-        minFitScore,
-      });
+    if (!DRY_RUN && NOTIFY_ON_EMPTY) {
+      if (mode === "single") {
+        await sendEmptyRunNotification({
+          totalRaw: filteredJobs.length,
+          freshCount: 0,
+          minFitScore,
+        });
+      } else {
+        await sendRunnerEmptyRunNotification(userId, {
+          totalRaw: filteredJobs.length,
+          freshCount: 0,
+          minFitScore,
+        });
+      }
     }
     return;
   }
@@ -1185,6 +1214,13 @@ async function processUserDiscovery({
     console.log(
       `[${userLabel}] Dispatched ${createdJobs.length} new job(s) & Telegram alert(s).`,
     );
+    if (!DRY_RUN && createdJobs.length === 0 && NOTIFY_ON_EMPTY) {
+      await sendRunnerEmptyRunNotification(userId, {
+        totalRaw: filteredJobs.length,
+        freshCount: freshCandidates.length,
+        minFitScore,
+      });
+    }
   }
 }
 
@@ -1202,10 +1238,17 @@ async function main() {
     const data = await fetchJobTrackJson(`${BASE_URL}/api/v1/runner/users`, {
       headers: { Authorization: `Bearer ${RUNNER_SECRET}` },
     });
-    const users = Array.isArray(data.users) ? data.users : [];
-    console.log(
-      `[JobTrack Agent] Found ${users.length} active user(s) with master resume & Gemini API key.`,
-    );
+    let users = Array.isArray(data.users) ? data.users : [];
+    if (TARGET_USER_ID) {
+      users = users.filter((u) => u.id === TARGET_USER_ID);
+      console.log(
+        `[JobTrack Agent] Scoped to single user ${TARGET_USER_ID} (matched ${users.length}).`,
+      );
+    } else {
+      console.log(
+        `[JobTrack Agent] Found ${users.length} active user(s) with master resume & Gemini API key.`,
+      );
+    }
     if (users.length === 0) return;
 
     const allRawJobs = await scrapeAllRawBoards();

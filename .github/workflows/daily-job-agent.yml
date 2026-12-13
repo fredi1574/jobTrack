@@ -30,6 +30,11 @@ on:
         required: false
         default: false
         type: boolean
+      user_id:
+        description: "Optional user ID to run discovery for a single user (multi-user mode)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   discover-and-tailor:
@@ -79,6 +84,7 @@ jobs:
           MAX_JOBS_PER_RUN: ${{ inputs.max_jobs || '5' }}
           MIN_FIT_SCORE: ${{ inputs.min_score }}
           NOTIFY_ON_EMPTY: ${{ inputs.notify_on_empty || 'false' }}
+          TARGET_USER_ID: ${{ inputs.user_id }}
         run: node agent/discover-jobs.mjs
 
       - name: Upload Tailored Resume PDFs as Workflow Artifact

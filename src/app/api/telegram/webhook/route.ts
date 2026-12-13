@@ -1,3 +1,5 @@
+import { applicationsTag, settingsTag } from "@/lib/cache-tags";
+import { triggerManualJobSearch } from "@/lib/job-search-trigger";
 import {
   answerTelegramCallbackQuery,
   editTelegramMessage,
@@ -16,6 +18,7 @@ import {
   type ResumeTrack,
 } from "@/lib/resume-preferences";
 import { Prisma } from "@prisma/client";
+import { revalidateTag } from "next/cache";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -185,6 +188,7 @@ async function saveUserResumePreferences(
       resumePreferences: normalized as unknown as Prisma.InputJsonValue,
     },
   });
+  revalidateTag(settingsTag(userId));
   return normalized;
 }
 
@@ -232,10 +236,32 @@ export async function POST(request: NextRequest) {
       [
         "*JobTrack Bot Commands* 🤖",
         "",
+        "• `/search` — Run an on-demand job search right now",
         "• `/resume` — View & customize resume track, AI summary, headline, highlighted skills, and AI note",
         "• `/minscore` — View or change your minimum AI job match score (0–100)",
         "• `/id` — Show your numeric Telegram Chat ID",
       ].join("\n"),
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  // Handle /search or /run to trigger an on-demand job search for this user
+  if (messageChatId && /^\/(search|run)(?:@\w+)?$/i.test(incomingText)) {
+    const userId = await resolveUserIdByChatId(String(messageChatId));
+    if (!userId) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        "Your Telegram Chat ID is not linked to a JobTrack account yet. Send `/id` to get your Chat ID and save it in JobTrack Settings.",
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const result = await triggerManualJobSearch(userId);
+    await sendTelegramDirectMessage(
+      messageChatId,
+      result.ok
+        ? `🔍 *Job search started!*\n\n${result.message}`
+        : `⚠️ ${result.error || "Could not start job search."}`,
     );
     return NextResponse.json({ ok: true });
   }
@@ -487,6 +513,7 @@ export async function POST(request: NextRequest) {
       where: { id: userId },
       data: { agentMinFitScore: parsedScore },
     });
+    revalidateTag(settingsTag(userId));
 
     await sendTelegramDirectMessage(
       messageChatId,
@@ -530,6 +557,7 @@ export async function POST(request: NextRequest) {
         where: { id: userId },
         data: { agentMinFitScore: score },
       });
+      revalidateTag(settingsTag(userId));
 
       await answerTelegramCallbackQuery(
         cb.id,
@@ -706,6 +734,7 @@ export async function POST(request: NextRequest) {
           lastStatusChangeDate: new Date(),
         },
       });
+      revalidateTag(applicationsTag(userId));
 
       await answerTelegramCallbackQuery(cb.id, "✅ Marked as Applied!");
 
@@ -738,6 +767,7 @@ export async function POST(request: NextRequest) {
           lastStatusChangeDate: new Date(),
         },
       });
+      revalidateTag(applicationsTag(userId));
 
       await answerTelegramCallbackQuery(cb.id, "📌 Saved & pinned in JobTrack!");
 
@@ -774,6 +804,7 @@ export async function POST(request: NextRequest) {
       await prisma.application.delete({
         where: { id: app.id },
       });
+      revalidateTag(applicationsTag(userId));
 
       await answerTelegramCallbackQuery(cb.id, "❌ Removed from JobTrack.");
       await editTelegramMessage(
