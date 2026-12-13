@@ -1,8 +1,9 @@
 import { getServerAuthSession } from "@/lib/auth";
+import { settingsTag } from "@/lib/cache-tags";
 import { decryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -216,6 +217,7 @@ Return ONLY valid JSON.`;
       },
     });
 
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return NextResponse.json({
       success: true,

@@ -1,6 +1,7 @@
 import LayoutClient from "@/components/LayoutClient";
 import SessionWrapper from "@/components/SessionWrapper";
 import ThemeProvider from "@/components/ThemeProvider";
+import { getServerAuthSession } from "@/lib/auth";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import React from "react";
@@ -51,7 +52,9 @@ interface RootLayoutProps {
   children: React.ReactNode;
 }
 
-export default function RootLayout({ children }: RootLayoutProps) {
+export default async function RootLayout({ children }: RootLayoutProps) {
+  const session = await getServerAuthSession();
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
@@ -61,7 +64,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
           enableSystem
           disableTransitionOnChange
         >
-          <SessionWrapper>
+          <SessionWrapper session={session}>
             <LayoutClient>{children}</LayoutClient>
           </SessionWrapper>
         </ThemeProvider>

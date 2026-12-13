@@ -11,8 +11,9 @@ import {
 import { ActionResult } from "@/types/actions";
 import { ApplicationStatus } from "@/types/application";
 import { Prisma } from "@prisma/client";
+import { applicationsTag } from "@/lib/cache-tags";
 import { del, put } from "@vercel/blob";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 type FormState = ActionResult | undefined | null;
 
@@ -23,7 +24,8 @@ const ALLOWED_RESUME_TYPES = [
 ];
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
-function revalidateApplicationViews() {
+function revalidateApplicationViews(userId: string) {
+  revalidateTag(applicationsTag(userId));
   revalidatePath("/");
   revalidatePath("/statistics");
 }
@@ -144,7 +146,7 @@ export async function createApplication(
     return { success: false, error: "Failed to save application to database." };
   }
 
-  revalidateApplicationViews();
+  revalidateApplicationViews(session.user.id);
   return { message: "Application saved successfully", success: true };
 }
 
@@ -249,7 +251,7 @@ export async function updateApplication(
     return { success: false, error: "Database error during update." };
   }
 
-  revalidateApplicationViews();
+  revalidateApplicationViews(session.user.id);
   return { success: true, message: "Application updated successfully!" };
 }
 
@@ -282,7 +284,7 @@ export async function deleteApplication(
     }
 
     await prisma.application.delete({ where: { id: application.id } });
-    revalidateApplicationViews();
+    revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during delete:", dbError);
@@ -322,7 +324,7 @@ export async function removeResume(
       where: { id: application.id },
       data: { resumeUrl: null },
     });
-    revalidateApplicationViews();
+    revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during removeResume:", dbError);
@@ -357,7 +359,7 @@ export async function updateApplicationStatus(
       };
     }
 
-    revalidateApplicationViews();
+    revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during update:", dbError);
@@ -390,7 +392,7 @@ export async function toggleApplicationPin(
       where: { id: application.id },
       data: { pinned: nextPinned },
     });
-    revalidateApplicationViews();
+    revalidateApplicationViews(session.user.id);
     return { success: true, pinned: nextPinned };
   } catch (dbError) {
     console.error("Database error during pin toggle:", dbError);
@@ -419,7 +421,7 @@ export async function resetLastStatusChangeDate(
       };
     }
 
-    revalidateApplicationViews();
+    revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during resetLastStatusChangeDate:", dbError);

@@ -1,6 +1,5 @@
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { compare } from "bcryptjs";
-import { google } from "googleapis";
 import {
   Account,
   getServerSession as originalGetServerSession,
@@ -12,28 +11,39 @@ import { AdapterUser } from "next-auth/adapters";
 import { JWT } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
+import { cache } from "react";
 import { prisma } from "./prisma";
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
-    const oauth2Client = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
-    );
-
-    oauth2Client.setCredentials({
-      refresh_token: token.refreshToken,
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+        client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+        grant_type: "refresh_token",
+        refresh_token: token.refreshToken ?? "",
+      }),
     });
 
-    const { credentials } = await oauth2Client.refreshAccessToken();
+    const refreshed = (await response.json()) as {
+      access_token?: string;
+      expires_in?: number;
+      refresh_token?: string;
+    };
+
+    if (!response.ok) {
+      throw refreshed;
+    }
 
     return {
       ...token,
-      accessToken: credentials.access_token ?? token.accessToken,
-      // Google returns expiry_date in milliseconds
-      accessTokenExpires:
-        credentials.expiry_date ?? Date.now() + 3600 * 1000,
-      refreshToken: credentials.refresh_token ?? token.refreshToken,
+      accessToken: refreshed.access_token ?? token.accessToken,
+      accessTokenExpires: refreshed.expires_in
+        ? Date.now() + refreshed.expires_in * 1000
+        : Date.now() + 3600 * 1000,
+      refreshToken: refreshed.refresh_token ?? token.refreshToken,
       error: undefined,
     };
   } catch (error) {
@@ -220,5 +230,6 @@ export const authOptions: AuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
 };
 
-export const getServerAuthSession: () => Promise<Session | null> = () =>
-  originalGetServerSession(authOptions);
+export const getServerAuthSession: () => Promise<Session | null> = cache(() =>
+  originalGetServerSession(authOptions),
+);

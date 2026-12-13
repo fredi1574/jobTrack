@@ -1,6 +1,8 @@
 import { authenticateAgentRequest } from "@/lib/api-auth";
+import { contactsTag } from "@/lib/cache-tags";
 import { prisma } from "@/lib/prisma";
 import { contactSchema } from "@/lib/validations";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -69,6 +71,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    revalidateTag(contactsTag(auth.userId));
     return NextResponse.json({ created: true, contact }, { status: 201 });
   } catch (error) {
     console.error("POST /api/v1/contacts error:", error);

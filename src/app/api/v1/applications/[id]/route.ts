@@ -1,9 +1,11 @@
 import { authenticateAgentRequest } from "@/lib/api-auth";
+import { applicationsTag } from "@/lib/cache-tags";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { ensureUrlProtocol } from "@/lib/utils";
 import { applicationStatusSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -130,6 +132,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       data: updateData,
     });
 
+    revalidateTag(applicationsTag(auth.userId));
+
     let notification = null;
     if (data.notify) {
       notification = await sendPhoneNotification(
@@ -170,6 +174,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
     }
 
+    revalidateTag(applicationsTag(auth.userId));
     return NextResponse.json({ deleted: true, id });
   } catch (error) {
     console.error("DELETE /api/v1/applications/[id] error:", error);

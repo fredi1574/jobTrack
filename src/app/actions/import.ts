@@ -5,8 +5,9 @@ import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { ensureUrlProtocol, parseDateString } from "@/lib/utils";
 import { ActionResult } from "@/types/actions";
+import { applicationsTag } from "@/lib/cache-tags";
 import { parse } from "csv-parse/sync";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const MAX_CSV_ROWS = 5000;
@@ -137,6 +138,7 @@ export async function importApplications(
       data: applicationsToCreate,
     });
 
+    revalidateTag(applicationsTag(session.user.id));
     revalidatePath("/");
     revalidatePath("/statistics");
     return {

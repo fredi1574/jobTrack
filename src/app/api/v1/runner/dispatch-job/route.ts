@@ -1,3 +1,4 @@
+import { applicationsTag } from "@/lib/cache-tags";
 import {
   buildJobAlertButtons,
   sendPhoneNotification,
@@ -5,6 +6,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { authenticateRunnerRequest } from "@/lib/runner-auth";
 import { ensureUrlProtocol } from "@/lib/utils";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -88,6 +90,8 @@ export async function POST(request: NextRequest) {
     },
     select: { id: true },
   });
+
+  revalidateTag(applicationsTag(data.userId));
 
   let notificationSent = false;
   if (data.notify) {

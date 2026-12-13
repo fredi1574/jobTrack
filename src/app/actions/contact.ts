@@ -3,8 +3,9 @@
 import { getServerAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { contactSchema } from "@/lib/validations";
+import { contactsTag } from "@/lib/cache-tags";
 import { ContactForm } from "@/types/contact";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 export async function addContact(contact: ContactForm) {
   const session = await getServerAuthSession();
@@ -32,6 +33,7 @@ export async function addContact(contact: ContactForm) {
         userId: session.user.id,
       },
     });
+    revalidateTag(contactsTag(session.user.id));
     revalidatePath("/contacts");
     return { success: true as const, contact: newContact };
   } catch (error) {
@@ -78,6 +80,7 @@ export async function updateContact(id: string, contact: ContactForm) {
         position: parsed.data.position || null,
       },
     });
+    revalidateTag(contactsTag(session.user.id));
     revalidatePath("/contacts");
     return { success: true as const, contact: updatedContact };
   } catch (error) {
@@ -104,6 +107,7 @@ export async function deleteContact(id: string) {
       };
     }
 
+    revalidateTag(contactsTag(session.user.id));
     revalidatePath("/contacts");
     return { success: true as const };
   } catch (error) {

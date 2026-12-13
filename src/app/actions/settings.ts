@@ -10,8 +10,9 @@ import {
   type ResumePreferences,
 } from "@/lib/resume-preferences";
 import { Prisma } from "@prisma/client";
+import { settingsTag } from "@/lib/cache-tags";
 import crypto from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 
 const createApiKeySchema = z.object({
@@ -86,6 +87,7 @@ export async function createApiKey(name: string) {
       },
     });
 
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return {
       success: true as const,
@@ -111,6 +113,7 @@ export async function revokeApiKey(id: string) {
     if (result.count === 0) {
       return { success: false as const, error: "API key not found." };
     }
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
   } catch (error) {
@@ -146,6 +149,7 @@ export async function updateNotificationSettings(input: {
           : {}),
       },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
   } catch (error) {
@@ -208,6 +212,7 @@ export async function updateResumePreferences(input: ResumePreferences) {
         resumePreferences: parsed.data as unknown as Prisma.InputJsonValue,
       },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const, resumePreferences: parsed.data };
   } catch (error) {
@@ -239,6 +244,7 @@ export async function updateGeminiApiKey(rawKey: string) {
       where: { id: session.user.id },
       data: { geminiApiKeyEncrypted: encrypted },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return {
       success: true as const,
@@ -264,6 +270,7 @@ export async function clearGeminiApiKey() {
       where: { id: session.user.id },
       data: { geminiApiKeyEncrypted: null },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
   } catch (error) {
@@ -284,6 +291,7 @@ export async function updateMasterResumeJson(jsonText: string) {
       where: { id: session.user.id },
       data: { masterResume: Prisma.DbNull },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
   }
@@ -323,6 +331,7 @@ export async function updateMasterResumeJson(jsonText: string) {
       where: { id: session.user.id },
       data: { masterResume: parsed as Prisma.InputJsonValue },
     });
+    revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
   } catch (error) {

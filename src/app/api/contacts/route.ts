@@ -1,6 +1,8 @@
 import { getServerAuthSession } from "@/lib/auth";
+import { contactsTag } from "@/lib/cache-tags";
 import { prisma } from "@/lib/prisma";
 import { contactSchema } from "@/lib/validations";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET() {
@@ -66,6 +68,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    revalidateTag(contactsTag(session.user.id));
     return NextResponse.json(contact, { status: 201 });
   } catch (error) {
     console.error("Failed to create contact:", error);
