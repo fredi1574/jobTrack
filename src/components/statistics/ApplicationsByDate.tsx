@@ -25,34 +25,46 @@ export default function ApplicationsByDate({
     return generateChartDataByDate(applications);
   }, [applications]);
 
+  if (chartData.length === 0) {
+    return (
+      <p className="text-muted-foreground py-16 text-center text-sm">
+        No activity data in this range.
+      </p>
+    );
+  }
+
   return (
     <ChartContainer
       id="applications-by-date-chart"
       config={chartConfig}
-      className="h-[240px] w-full sm:h-[300px]"
+      className="h-[220px] w-full sm:h-[240px]"
     >
       <AreaChart
         data={chartData}
-        margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+        margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
       >
         <defs>
           <linearGradient id="fillCount" x1="0" y1="0" x2="0" y2="1">
             <stop
-              offset="5%"
+              offset="0%"
               stopColor="hsl(var(--chart-date))"
-              stopOpacity={1}
+              stopOpacity={0.28}
             />
             <stop
-              offset="95%"
+              offset="100%"
               stopColor="hsl(var(--chart-date))"
-              stopOpacity={0.1}
+              stopOpacity={0.02}
             />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid
+          strokeDasharray="3 3"
+          vertical={false}
+          strokeOpacity={0.35}
+        />
         <XAxis
           dataKey="date"
-          minTickGap={28}
+          minTickGap={32}
           tick={{ fontSize: 11 }}
           tickLine={false}
           axisLine={false}
@@ -69,6 +81,7 @@ export default function ApplicationsByDate({
           dataKey="count"
           fill="url(#fillCount)"
           stroke="var(--color-count)"
+          strokeWidth={2}
           stackId="a"
         />
       </AreaChart>

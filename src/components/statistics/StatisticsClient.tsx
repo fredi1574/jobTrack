@@ -1,23 +1,132 @@
 "use client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+
+import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import type { Application as PrismaApplication } from "@prisma/client";
-import { Award, Percent, TrendingUp, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Label } from "../ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../ui/select";
-import ApplicationNumbers from "./ApplicationNumbers";
-import ApplicationsByCompany from "./ApplicationsByCompany";
 import ApplicationsByDate from "./ApplicationsByDate";
-import LocationDistribution from "./ApplicationsByLocation";
-import ApplicationsByPosition from "./ApplicationsByPosition";
-import { ApplicationsBySource } from "./ApplicationsBySource";
 import StatusDistribution from "./StatusDistribution";
+
+const DATE_RANGES = [
+  { value: "all", label: "All" },
+  { value: "7", label: "7D" },
+  { value: "30", label: "30D" },
+  { value: "90", label: "90D" },
+  { value: "365", label: "1Y" },
+] as const;
+
+const STATUS_DOT_COLORS: Record<string, string> = {
+  "to apply": "bg-slate-400",
+  applied: "bg-sky-500",
+  assessment: "bg-amber-500",
+  interview: "bg-violet-500",
+  offer: "bg-emerald-500",
+  rejected: "bg-rose-500",
+};
+
+interface RankedItem {
+  label: string;
+  count: number;
+}
+
+function RankedBreakdownPanel({
+  title,
+  subtitle,
+  items,
+  total,
+  barColorClass,
+  emptyLabel,
+}: {
+  title: string;
+  subtitle: string;
+  items: RankedItem[];
+  total: number;
+  barColorClass: string;
+  emptyLabel: string;
+}) {
+  const maxCount = items[0]?.count || 1;
+
+  return (
+    <div className="border-border/60 flex flex-col rounded-xl border p-5">
+      <div className="mb-4 flex items-baseline justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+          <p className="text-muted-foreground text-xs">{subtitle}</p>
+        </div>
+        {items.length > 0 && (
+          <span className="text-muted-foreground text-[11px] tabular-nums">
+            Top {items.length}
+          </span>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-muted-foreground py-10 text-center text-xs">
+          {emptyLabel}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {items.map((item) => {
+            const widthPct = Math.max(4, Math.round((item.count / maxCount) * 100));
+            const sharePct =
+              total > 0 ? Math.round((item.count / total) * 100) : 0;
+
+            return (
+              <div
+                key={item.label}
+                className="group relative overflow-hidden rounded-md px-2.5 py-1.5"
+              >
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute inset-y-0 left-0 rounded-md transition-all duration-300",
+                    barColorClass,
+                  )}
+                  style={{ width: `${widthPct}%` }}
+                />
+                <div className="relative flex items-center justify-between gap-3 text-xs">
+                  <span
+                    className="text-foreground truncate font-medium"
+                    title={item.label}
+                  >
+                    {item.label}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                    <span className="text-foreground font-semibold">
+                      {item.count}
+                    </span>
+                    <span className="text-muted-foreground w-8 text-right text-[11px]">
+                      {sharePct}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function buildTopCounts(
+  apps: PrismaApplication[],
+  extractor: (app: PrismaApplication) => string | null | undefined,
+  fallback?: string,
+  limit = 7,
+): RankedItem[] {
+  const counts: Record<string, number> = {};
+  for (const app of apps) {
+    const raw = extractor(app)?.trim() || fallback;
+    if (!raw) continue;
+    counts[raw] = (counts[raw] || 0) + 1;
+  }
+  return Object.entries(counts)
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
+}
 
 export default function StatisticsClient({
   initialApplications,
@@ -27,67 +136,68 @@ export default function StatisticsClient({
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRangeFilter, setDateRangeFilter] = useState("all");
 
-  const uniqueStatuses = useMemo(() => {
-    const statuses = new Set(
-      initialApplications
-        .map((app) => app.status?.trim())
-        .filter((s): s is string => Boolean(s)),
-    );
-    return ["all", ...Array.from(statuses)];
-  }, [initialApplications]);
+  // Date-filtered applications (used for pipeline status pill counts so pills stay meaningful when filtering by status)
+  const dateFilteredApplications = useMemo(() => {
+    if (dateRangeFilter === "all") return initialApplications;
+    const days = parseInt(dateRangeFilter, 10);
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - days);
+    cutoffDate.setHours(0, 0, 0, 0);
+
+    return initialApplications.filter((app) => {
+      if (!app.appliedAt) return false;
+      return new Date(app.appliedAt) >= cutoffDate;
+    });
+  }, [initialApplications, dateRangeFilter]);
 
   const filteredApplications = useMemo(() => {
-    let filtered = initialApplications;
+    if (statusFilter === "all") return dateFilteredApplications;
+    return dateFilteredApplications.filter(
+      (app) => app.status === statusFilter,
+    );
+  }, [dateFilteredApplications, statusFilter]);
 
-    if (statusFilter !== "all") {
-      filtered = filtered.filter((app) => app.status === statusFilter);
+  const statusCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const app of dateFilteredApplications) {
+      const s = app.status?.trim();
+      if (s) map[s] = (map[s] || 0) + 1;
     }
+    return map;
+  }, [dateFilteredApplications]);
 
-    if (dateRangeFilter !== "all") {
-      const days = parseInt(dateRangeFilter, 10);
-      const cutoffDate = new Date();
-      cutoffDate.setDate(cutoffDate.getDate() - days);
-      cutoffDate.setHours(0, 0, 0, 0);
-
-      filtered = filtered.filter((app) => {
-        if (!app.appliedAt) return false;
-        return new Date(app.appliedAt) >= cutoffDate;
-      });
-    }
-
-    return filtered;
-  }, [initialApplications, statusFilter, dateRangeFilter]);
-
-  const applicationsBySource = useMemo(() => {
-    const sourceCounts: Record<string, number> = {};
-    for (const app of filteredApplications) {
-      const source = app.jobSource?.trim() || "Unknown";
-      sourceCounts[source] = (sourceCounts[source] || 0) + 1;
-    }
-    return Object.entries(sourceCounts)
-      .map(([source, count]) => ({ source, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [filteredApplications]);
-
-  const conversionMetrics = useMemo(() => {
+  const metrics = useMemo(() => {
     const total = filteredApplications.length;
     if (total === 0) {
       return {
+        total: 0,
+        activeCount: 0,
+        progressedCount: 0,
+        interviewCount: 0,
+        offerCount: 0,
         responseRate: "0%",
         interviewRate: "0%",
         offerRate: "0%",
-        avgSalary: "—",
+        avgSalary: null as string | null,
       };
     }
 
-    const progressed = filteredApplications.filter(
-      (a) => a.status.toLowerCase() !== "applied",
-    ).length;
-    const interviewsOrOffers = filteredApplications.filter((a) => {
+    const activeCount = filteredApplications.filter((a) => {
+      const s = a.status.toLowerCase();
+      return s === "applied" || s === "assessment" || s === "interview";
+    }).length;
+
+    const progressedCount = filteredApplications.filter((a) => {
+      const s = a.status.toLowerCase();
+      return s !== "applied" && s !== "to apply";
+    }).length;
+
+    const interviewCount = filteredApplications.filter((a) => {
       const s = a.status.toLowerCase();
       return s === "interview" || s === "offer";
     }).length;
-    const offers = filteredApplications.filter(
+
+    const offerCount = filteredApplications.filter(
       (a) => a.status.toLowerCase() === "offer",
     ).length;
 
@@ -97,214 +207,249 @@ export default function StatisticsClient({
     const avgSalary =
       salaries.length > 0
         ? `₪${Math.round(
-            salaries.reduce((sum, v) => sum + v, 0) / salaries.length,
-          ).toLocaleString("en-IL")}`
-        : "—";
+          salaries.reduce((sum, v) => sum + v, 0) / salaries.length,
+        ).toLocaleString("en-IL")}`
+        : null;
 
     const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
 
     return {
-      responseRate: pct(progressed),
-      interviewRate: pct(interviewsOrOffers),
-      offerRate: pct(offers),
+      total,
+      activeCount,
+      progressedCount,
+      interviewCount,
+      offerCount,
+      responseRate: pct(progressedCount),
+      interviewRate: pct(interviewCount),
+      offerRate: pct(offerCount),
       avgSalary,
     };
   }, [filteredApplications]);
 
+  const topPositions = useMemo(
+    () => buildTopCounts(filteredApplications, (a) => a.position),
+    [filteredApplications],
+  );
+  const topCompanies = useMemo(
+    () => buildTopCounts(filteredApplications, (a) => a.company),
+    [filteredApplications],
+  );
+  const topLocations = useMemo(
+    () => buildTopCounts(filteredApplications, (a) => a.location),
+    [filteredApplications],
+  );
+  const topSources = useMemo(
+    () => buildTopCounts(filteredApplications, (a) => a.jobSource, "Unknown"),
+    [filteredApplications],
+  );
+
   return (
-    <div className="container mx-auto max-w-7xl p-4 md:p-6 lg:p-8">
-      {/* Header and Filters */}
-      <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-            Statistics
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            Analyze your conversion funnel, activity trends, and top sources.
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-10 md:py-10">
+      {/* Header + Segmented Date Filter */}
+      <div className="border-border/70 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Statistics</h1>
+          <p className="text-muted-foreground text-sm">
+            Track your application funnel, momentum, and top-performing sources.
           </p>
         </div>
 
-        <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:items-center sm:gap-3">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-            <Label htmlFor="status-filter" className="text-xs font-medium">
-              Status
-            </Label>
-            <Select onValueChange={setStatusFilter} defaultValue="all">
-              <SelectTrigger
-                id="status-filter"
-                className="h-10 w-full sm:h-9 sm:w-36"
+        <div
+          role="group"
+          aria-label="Date range filter"
+          className="bg-muted/60 border-border/60 inline-flex w-fit items-center rounded-lg border p-0.5"
+        >
+          {DATE_RANGES.map((range) => {
+            const active = dateRangeFilter === range.value;
+            return (
+              <button
+                key={range.value}
+                type="button"
+                onClick={() => setDateRangeFilter(range.value)}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                {uniqueStatuses.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {status.charAt(0).toUpperCase() + status.slice(1)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-            <Label htmlFor="date-range-filter" className="text-xs font-medium">
-              Date Range
-            </Label>
-            <Select onValueChange={setDateRangeFilter} defaultValue="all">
-              <SelectTrigger
-                id="date-range-filter"
-                className="h-10 w-full sm:h-9 sm:w-40"
-              >
-                <SelectValue placeholder="Date Range" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Time</SelectItem>
-                <SelectItem value="7">Last 7 Days</SelectItem>
-                <SelectItem value="30">Last 30 Days</SelectItem>
-                <SelectItem value="90">Last 90 Days</SelectItem>
-                <SelectItem value="180">Last 180 Days</SelectItem>
-                <SelectItem value="365">Last 365 Days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+                {range.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Status Counts Row */}
-      <div className="mb-4">
-        <ApplicationNumbers applications={filteredApplications} />
+      {/* Interactive Pipeline Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("all")}
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+            statusFilter === "all"
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border/70 bg-background text-muted-foreground hover:text-foreground",
+          )}
+        >
+          All
+          <span
+            className={cn(
+              "tabular-nums",
+              statusFilter === "all"
+                ? "text-primary-foreground/80"
+                : "text-muted-foreground",
+            )}
+          >
+            {dateFilteredApplications.length}
+          </span>
+        </button>
+
+        {POSSIBLE_APPLICATION_STATUSES.map((status) => {
+          const count = statusCounts[status] || 0;
+          const active = statusFilter === status;
+          const dotColor =
+            STATUS_DOT_COLORS[status.toLowerCase()] || "bg-slate-400";
+
+          return (
+            <button
+              key={status}
+              type="button"
+              onClick={() => setStatusFilter(active ? "all" : status)}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                active
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border/70 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground",
+              )}
+            >
+              <span className={cn("size-1.5 rounded-full", dotColor)} />
+              <span>{status}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Conversion Funnel & Salary KPIs */}
-      <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <Card className="gap-2 py-3.5 sm:py-4">
-          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
-            <div className="min-w-0">
-              <p className="text-muted-foreground truncate text-xs font-medium">
-                Response Rate
-              </p>
-              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
-                {conversionMetrics.responseRate}
-              </p>
-            </div>
-            <div className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-9">
-              <Percent className="size-4" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Unified Hairline-Divided Hero KPI Strip */}
+      <div className="border-border/60 divide-border/60 grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border lg:grid-cols-4 lg:divide-y-0">
+        <div className="p-4 sm:p-5">
+          <p className="text-muted-foreground text-xs font-medium">
+            Applications
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+            {metrics.total}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+            {metrics.activeCount} active in pipeline
+          </p>
+        </div>
 
-        <Card className="gap-2 py-3.5 sm:py-4">
-          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
-            <div className="min-w-0">
-              <p className="text-muted-foreground truncate text-xs font-medium">
-                Interview Rate
-              </p>
-              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
-                {conversionMetrics.interviewRate}
-              </p>
-            </div>
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-purple-500/12 text-purple-600 sm:size-9 dark:text-purple-400">
-              <TrendingUp className="size-4" />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="p-4 sm:p-5">
+          <p className="text-muted-foreground text-xs font-medium">
+            Response Rate
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+            {metrics.responseRate}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+            {metrics.progressedCount} progressed past applied
+          </p>
+        </div>
 
-        <Card className="gap-2 py-3.5 sm:py-4">
-          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
-            <div className="min-w-0">
-              <p className="text-muted-foreground truncate text-xs font-medium">
-                Offer Rate
-              </p>
-              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
-                {conversionMetrics.offerRate}
-              </p>
-            </div>
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 sm:size-9 dark:text-emerald-400">
-              <Award className="size-4" />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="p-4 sm:p-5">
+          <p className="text-muted-foreground text-xs font-medium">
+            Interview Rate
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+            {metrics.interviewRate}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+            {metrics.interviewCount} reached interview
+          </p>
+        </div>
 
-        <Card className="gap-2 py-3.5 sm:py-4">
-          <CardContent className="flex items-center justify-between gap-2 px-3 sm:px-4">
-            <div className="min-w-0">
-              <p className="text-muted-foreground truncate text-xs font-medium">
-                Average Salary
-              </p>
-              <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
-                {conversionMetrics.avgSalary}
-              </p>
-            </div>
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 sm:size-9 dark:text-amber-400">
-              <Wallet className="size-4" />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="p-4 sm:p-5">
+          <p className="text-muted-foreground text-xs font-medium">
+            {metrics.avgSalary ? "Offer Rate & Salary" : "Offer Rate"}
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+            {metrics.offerRate}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+            {metrics.avgSalary
+              ? `Avg salary ${metrics.avgSalary}`
+              : `${metrics.offerCount} offer${metrics.offerCount === 1 ? "" : "s"} received`}
+          </p>
+        </div>
       </div>
 
-      {/* Primary Charts Row */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">
-              Status Distribution
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <StatusDistribution applications={filteredApplications} />
-          </CardContent>
-        </Card>
+      {/* Primary Charts Row (Asymmetric 1.45fr / 1fr) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.45fr_1fr]">
+        <div className="border-border/60 rounded-xl border p-5">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold tracking-tight">
+              Application Activity
+            </h2>
+            <p className="text-muted-foreground text-xs">
+              Daily volume of submitted applications over time
+            </p>
+          </div>
+          <ApplicationsByDate applications={filteredApplications} />
+        </div>
 
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">
-              Applications by Date
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <ApplicationsByDate applications={filteredApplications} />
-          </CardContent>
-        </Card>
+        <div className="border-border/60 rounded-xl border p-5">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold tracking-tight">
+              Status Breakdown
+            </h2>
+            <p className="text-muted-foreground text-xs">
+              Distribution across pipeline stages
+            </p>
+          </div>
+          <StatusDistribution applications={filteredApplications} />
+        </div>
       </div>
 
-      {/* Breakdown Charts — Spacious 2x2 Horizontal Bar Grid */}
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">Top Positions</CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <ApplicationsByPosition applications={filteredApplications} />
-          </CardContent>
-        </Card>
+      {/* Clean 2x2 Ranked Breakdown Panels */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <RankedBreakdownPanel
+          title="Top Positions"
+          subtitle="Most frequently targeted roles"
+          items={topPositions}
+          total={filteredApplications.length}
+          barColorClass="bg-sky-500/12 group-hover:bg-sky-500/18"
+          emptyLabel="No position data to display."
+        />
 
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">Top Companies</CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <ApplicationsByCompany applications={filteredApplications} />
-          </CardContent>
-        </Card>
+        <RankedBreakdownPanel
+          title="Top Companies"
+          subtitle="Organizations with the most applications"
+          items={topCompanies}
+          total={filteredApplications.length}
+          barColorClass="bg-violet-500/12 group-hover:bg-violet-500/18"
+          emptyLabel="No company data to display."
+        />
 
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">Top Locations</CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <LocationDistribution applications={filteredApplications} />
-          </CardContent>
-        </Card>
+        <RankedBreakdownPanel
+          title="Top Locations"
+          subtitle="Cities and work regions applied to"
+          items={topLocations}
+          total={filteredApplications.length}
+          barColorClass="bg-emerald-500/12 group-hover:bg-emerald-500/18"
+          emptyLabel="No location data to display."
+        />
 
-        <Card>
-          <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-base sm:text-lg">
-              Applications by Source
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-2 sm:px-6">
-            <ApplicationsBySource data={applicationsBySource} />
-          </CardContent>
-        </Card>
+        <RankedBreakdownPanel
+          title="Top Sources"
+          subtitle="Where your job applications originate"
+          items={topSources}
+          total={filteredApplications.length}
+          barColorClass="bg-amber-500/12 group-hover:bg-amber-500/18"
+          emptyLabel="No source data to display."
+        />
       </div>
     </div>
   );
