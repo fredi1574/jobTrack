@@ -10,12 +10,18 @@ import {
 import { prisma } from "@/lib/prisma";
 import {
   DEFAULT_RESUME_PREFERENCES,
+  formatSeniorityLabel,
   formatTrackLabel,
+  formatWorkModeLabel,
   normalizeResumePreferences,
   RESUME_TRACKS,
   resumePreferencesSchema,
+  SENIORITY_LEVELS,
+  WORK_MODES,
   type ResumePreferences,
   type ResumeTrack,
+  type SeniorityLevel,
+  type WorkMode,
 } from "@/lib/resume-preferences";
 import { Prisma } from "@prisma/client";
 import { revalidateTag } from "next/cache";
@@ -192,8 +198,139 @@ async function saveUserResumePreferences(
   return normalized;
 }
 
+function buildFiltersMenuMessage(
+  prefs: ResumePreferences,
+  statusBanner?: string,
+): string {
+  const seniorityText =
+    prefs.seniorityLevels.length > 0
+      ? prefs.seniorityLevels.map(formatSeniorityLabel).join(", ")
+      : "_Default (Junior)_";
+  const workModeText =
+    prefs.workModes.length > 0
+      ? prefs.workModes.map(formatWorkModeLabel).join(", ")
+      : "_Any (Remote, Hybrid, On-site)_";
+  const rolesText =
+    prefs.targetRoles.length > 0
+      ? escapeTelegramMarkdown(prefs.targetRoles.join(", "))
+      : "_Default (DevOps, Full-Stack, Backend, Frontend)_";
+  const excludeText =
+    prefs.excludeRoles.length > 0
+      ? escapeTelegramMarkdown(prefs.excludeRoles.join(", "))
+      : "_Default_";
+  const locationsText =
+    prefs.targetLocations.length > 0
+      ? escapeTelegramMarkdown(prefs.targetLocations.join(", "))
+      : "_Default (Central Israel + Remote)_";
+
+  const lines = [
+    statusBanner
+      ? `*🔍 Job Search Filters — ${escapeTelegramMarkdown(statusBanner)}*`
+      : "*🔍 Job Search Filters*",
+    "",
+    `• *Seniority:* ${seniorityText}`,
+    `• *Work Modes:* ${workModeText}`,
+    `• *Target Roles:* ${rolesText}`,
+    `• *Extra Exclusions:* ${excludeText}`,
+    `• *Locations:* ${locationsText}`,
+    `• *Gemini Web Search:* ${prefs.enableGeminiSearch ? "ON" : "OFF"}`,
+    "",
+    "*Quick text commands:*",
+    "`/filters roles <a, b | add <x> | remove <x> | clear>`",
+    "`/filters exclude <a, b | add <x> | remove <x> | clear>`",
+    "`/filters locations <a, b | add <x> | remove <x> | clear>`",
+    "`/filters gemini <on | off>`",
+  ];
+  return lines.join("\n");
+}
+
+function buildFiltersMenuButtons(
+  prefs: ResumePreferences,
+): TelegramInlineButton[][] {
+  return [
+    [
+      { text: "🎓 Seniority Levels", callback_data: "filters:seniority_menu" },
+      { text: "🏢 Work Modes", callback_data: "filters:workmodes_menu" },
+    ],
+    [
+      {
+        text: `🌐 Gemini Search: ${prefs.enableGeminiSearch ? "ON" : "OFF"}`,
+        callback_data: "filters:toggle_gemini",
+      },
+      { text: "♻️ Reset Filters", callback_data: "filters:reset" },
+    ],
+  ];
+}
+
+function buildSeniorityButtons(
+  selected: SeniorityLevel[],
+): TelegramInlineButton[][] {
+  const buttons: TelegramInlineButton[] = SENIORITY_LEVELS.map((level) => {
+    const active = selected.includes(level);
+    return {
+      text: active
+        ? `✅ ${formatSeniorityLabel(level)}`
+        : formatSeniorityLabel(level),
+      callback_data: `filters_seniority:${level}`,
+    };
+  });
+  return [
+    buttons.slice(0, 2),
+    buttons.slice(2, 4),
+    buttons.slice(4),
+    [{ text: "⬅️ Back to Filters", callback_data: "filters:menu" }],
+  ];
+}
+
+function buildWorkModeButtons(selected: WorkMode[]): TelegramInlineButton[][] {
+  const buttons: TelegramInlineButton[] = WORK_MODES.map((mode) => {
+    const active = selected.includes(mode);
+    return {
+      text: active
+        ? `✅ ${formatWorkModeLabel(mode)}`
+        : formatWorkModeLabel(mode),
+      callback_data: `filters_workmode:${mode}`,
+    };
+  });
+  return [
+    buttons,
+    [{ text: "⬅️ Back to Filters", callback_data: "filters:menu" }],
+  ];
+}
+
+function updateStringListCommand(current: string[], arg: string): string[] {
+  const lowerArg = arg.toLowerCase();
+  if (lowerArg === "clear") return [];
+  if (lowerArg.startsWith("add ")) {
+    const toAdd = arg
+      .slice(4)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return [...current, ...toAdd];
+  }
+  if (lowerArg.startsWith("remove ")) {
+    const toRemove = new Set(
+      arg
+        .slice(7)
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    return current.filter((s) => !toRemove.has(s.toLowerCase()));
+  }
+  return arg
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const TELEGRAM_BOT_COMMANDS = [
   { command: "search", description: "Run an on-demand job search right now" },
+  {
+    command: "filters",
+    description: "View & edit job search criteria (seniority, work modes, roles, locations)",
+  },
   {
     command: "resume",
     description: "Customize resume track, headline, skills & AI note",
@@ -263,7 +400,7 @@ export async function POST(request: NextRequest) {
         "",
         `Tap the number above to copy it, paste it into JobTrack → *Settings* (${appUrl}/settings), and click *Save Telegram Settings*.`,
         "",
-        "Tip: Send `/search` to run a job search now, `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
+        "Tip: Send `/search` to run a job search now, `/filters` to edit your search criteria, `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
       ].join("\n"),
     );
     return NextResponse.json({ ok: true });
@@ -277,6 +414,7 @@ export async function POST(request: NextRequest) {
         "*JobTrack Bot Commands* 🤖",
         "",
         "• `/search` — Run an on-demand job search right now",
+        "• `/filters` — View & edit job search criteria (seniority, work modes, roles, locations, Gemini Web Search)",
         "• `/resume` — View & customize resume track, AI summary, headline, highlighted skills, and AI note",
         "• `/minscore` — View or change your minimum AI job match score (0–100)",
         "• `/id` — Show your numeric Telegram Chat ID",
@@ -302,6 +440,157 @@ export async function POST(request: NextRequest) {
       result.ok
         ? `🔍 *Job search started!*\n\n${result.message}`
         : `⚠️ ${result.error || "Could not start job search."}`,
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  // Handle /filters [subcommand]
+  if (
+    messageChatId &&
+    /^\/filters(?:@\w+)?(?:\s+[\s\S]*)?$/i.test(incomingText)
+  ) {
+    const userId = await resolveUserIdByChatId(String(messageChatId));
+    if (!userId) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        "Your Telegram Chat ID is not linked to a JobTrack account yet. Send `/id` to get your Chat ID and save it in JobTrack Settings.",
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const rest = incomingText.replace(/^\/filters(?:@\w+)?\s*/i, "").trim();
+    const current = await getUserResumePreferences(userId);
+
+    if (!rest) {
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(current),
+        buildFiltersMenuButtons(current),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const firstSpace = rest.search(/\s/);
+    const sub = (firstSpace === -1 ? rest : rest.slice(0, firstSpace)).toLowerCase();
+    const arg = firstSpace === -1 ? "" : rest.slice(firstSpace).trim();
+
+    if (sub === "reset") {
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        targetRoles: [],
+        excludeRoles: [],
+        targetLocations: [],
+        seniorityLevels: [],
+        workModes: [],
+        enableGeminiSearch: false,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(saved, "Reset to Defaults"),
+        buildFiltersMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "roles") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Manage target roles:\n• `/filters roles devops, full stack, backend`\n• `/filters roles add sre`\n• `/filters roles remove frontend`\n• `/filters roles clear`",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const nextRoles = updateStringListCommand(current.targetRoles, arg).slice(
+        0,
+        20,
+      );
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        targetRoles: nextRoles,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(saved, "Target Roles Updated"),
+        buildFiltersMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "exclude") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Manage excluded keywords:\n• `/filters exclude unpaid, sales, helpdesk`\n• `/filters exclude add php`\n• `/filters exclude remove intern`\n• `/filters exclude clear`",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const nextExclude = updateStringListCommand(
+        current.excludeRoles,
+        arg,
+      ).slice(0, 20);
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        excludeRoles: nextExclude,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(saved, "Excluded Roles Updated"),
+        buildFiltersMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "locations" || sub === "location") {
+      if (!arg) {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Manage target locations (first location gets priority):\n• `/filters locations Tel Aviv, Ramat Gan, Herzliya, Israel`\n• `/filters locations add Petah Tikva`\n• `/filters locations remove Haifa`\n• `/filters locations clear`",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const nextLocations = updateStringListCommand(
+        current.targetLocations,
+        arg,
+      ).slice(0, 20);
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        targetLocations: nextLocations,
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(saved, "Locations Updated"),
+        buildFiltersMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (sub === "gemini") {
+      const normalized = arg.toLowerCase();
+      if (normalized !== "on" && normalized !== "off") {
+        await sendTelegramDirectMessage(
+          messageChatId,
+          "Use `/filters gemini on` or `/filters gemini off`.",
+        );
+        return NextResponse.json({ ok: true });
+      }
+      const saved = await saveUserResumePreferences(userId, {
+        ...current,
+        enableGeminiSearch: normalized === "on",
+      });
+      await sendTelegramDirectMessage(
+        messageChatId,
+        buildFiltersMenuMessage(
+          saved,
+          `Gemini Web Search ${saved.enableGeminiSearch ? "ON" : "OFF"}`,
+        ),
+        buildFiltersMenuButtons(saved),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    await sendTelegramDirectMessage(
+      messageChatId,
+      "Unknown `/filters` subcommand. Send `/filters` to open the menu.",
     );
     return NextResponse.json({ ok: true });
   }
@@ -609,6 +898,174 @@ export async function POST(request: NextRequest) {
         buildMinScoreMessage(score, true),
         buildMinScoreButtons(score),
       );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (
+      action === "filters" ||
+      action === "filters_seniority" ||
+      action === "filters_workmode"
+    ) {
+      const userId = await resolveUserIdByChatId(chatId);
+      if (!userId) {
+        await answerTelegramCallbackQuery(
+          cb.id,
+          "Your Telegram Chat ID is not linked in JobTrack Settings.",
+          true,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      const current = await getUserResumePreferences(userId);
+
+      if (action === "filters" && payload === "menu") {
+        await answerTelegramCallbackQuery(cb.id, "Search filters menu");
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildFiltersMenuMessage(current),
+          buildFiltersMenuButtons(current),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters" && payload === "seniority_menu") {
+        await answerTelegramCallbackQuery(cb.id, "Toggle seniority levels");
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          [
+            "*🎓 Select Seniority Levels*",
+            "",
+            "Tap levels to toggle them on/off. Unselected higher/lower levels are automatically excluded.",
+          ].join("\n"),
+          buildSeniorityButtons(current.seniorityLevels),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters_seniority") {
+        const level = payload as SeniorityLevel;
+        if (!SENIORITY_LEVELS.includes(level)) {
+          await answerTelegramCallbackQuery(cb.id, "Unknown seniority level.");
+          return NextResponse.json({ ok: true });
+        }
+        const exists = current.seniorityLevels.includes(level);
+        const nextLevels = exists
+          ? current.seniorityLevels.filter((x) => x !== level)
+          : [...current.seniorityLevels, level];
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          seniorityLevels: nextLevels,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `${exists ? "Removed" : "Added"} ${formatSeniorityLabel(level)}`,
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          [
+            "*🎓 Select Seniority Levels*",
+            "",
+            "Tap levels to toggle them on/off. Unselected higher/lower levels are automatically excluded.",
+          ].join("\n"),
+          buildSeniorityButtons(saved.seniorityLevels),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters" && payload === "workmodes_menu") {
+        await answerTelegramCallbackQuery(cb.id, "Toggle work modes");
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          [
+            "*🏢 Select Work Modes*",
+            "",
+            "Tap modes to toggle them on/off. Leave none selected to allow all modes.",
+          ].join("\n"),
+          buildWorkModeButtons(current.workModes),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters_workmode") {
+        const mode = payload as WorkMode;
+        if (!WORK_MODES.includes(mode)) {
+          await answerTelegramCallbackQuery(cb.id, "Unknown work mode.");
+          return NextResponse.json({ ok: true });
+        }
+        const exists = current.workModes.includes(mode);
+        const nextModes = exists
+          ? current.workModes.filter((x) => x !== mode)
+          : [...current.workModes, mode];
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          workModes: nextModes,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `${exists ? "Removed" : "Added"} ${formatWorkModeLabel(mode)}`,
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          [
+            "*🏢 Select Work Modes*",
+            "",
+            "Tap modes to toggle them on/off. Leave none selected to allow all modes.",
+          ].join("\n"),
+          buildWorkModeButtons(saved.workModes),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters" && payload === "toggle_gemini") {
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          enableGeminiSearch: !current.enableGeminiSearch,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `🌐 Gemini Web Search: ${saved.enableGeminiSearch ? "ON" : "OFF"}`,
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildFiltersMenuMessage(
+            saved,
+            `Gemini Web Search ${saved.enableGeminiSearch ? "ON" : "OFF"}`,
+          ),
+          buildFiltersMenuButtons(saved),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "filters" && payload === "reset") {
+        const saved = await saveUserResumePreferences(userId, {
+          ...current,
+          targetRoles: [],
+          excludeRoles: [],
+          targetLocations: [],
+          seniorityLevels: [],
+          workModes: [],
+          enableGeminiSearch: false,
+        });
+        await answerTelegramCallbackQuery(
+          cb.id,
+          "♻️ Search filters reset to defaults",
+        );
+        await editTelegramMessage(
+          chatId,
+          messageId,
+          buildFiltersMenuMessage(saved, "Reset to Defaults"),
+          buildFiltersMenuButtons(saved),
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      await answerTelegramCallbackQuery(cb.id, "Unknown filters action.");
       return NextResponse.json({ ok: true });
     }
 

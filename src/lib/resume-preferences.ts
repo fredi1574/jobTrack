@@ -10,6 +10,20 @@ export const RESUME_TRACKS = [
 
 export type ResumeTrack = (typeof RESUME_TRACKS)[number];
 
+export const SENIORITY_LEVELS = [
+  "intern",
+  "junior",
+  "mid",
+  "senior",
+  "lead",
+] as const;
+
+export type SeniorityLevel = (typeof SENIORITY_LEVELS)[number];
+
+export const WORK_MODES = ["remote", "hybrid", "onsite"] as const;
+
+export type WorkMode = (typeof WORK_MODES)[number];
+
 export interface ResumePreferences {
   preferredTrack: ResumeTrack;
   aiSummaryTailoring: boolean;
@@ -19,6 +33,9 @@ export interface ResumePreferences {
   targetRoles: string[];
   excludeRoles: string[];
   targetLocations: string[];
+  seniorityLevels: SeniorityLevel[];
+  workModes: WorkMode[];
+  enableGeminiSearch: boolean;
 }
 
 export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
@@ -30,6 +47,9 @@ export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
   targetRoles: [],
   excludeRoles: [],
   targetLocations: [],
+  seniorityLevels: [],
+  workModes: [],
+  enableGeminiSearch: false,
 };
 
 function dedupeStringList(items: string[]): string[] {
@@ -83,27 +103,35 @@ export const resumePreferencesSchema = z.object({
     .max(20, "At most 20 target locations.")
     .default([])
     .transform(dedupeStringList),
+  seniorityLevels: z
+    .array(z.enum(SENIORITY_LEVELS))
+    .max(SENIORITY_LEVELS.length)
+    .default([])
+    .transform((items) => Array.from(new Set(items))),
+  workModes: z
+    .array(z.enum(WORK_MODES))
+    .max(WORK_MODES.length)
+    .default([])
+    .transform((items) => Array.from(new Set(items))),
+  enableGeminiSearch: z.boolean().default(false),
 });
 
 export function normalizeResumePreferences(raw: unknown): ResumePreferences {
+  const emptyDefaults = (): ResumePreferences => ({
+    ...DEFAULT_RESUME_PREFERENCES,
+    highlightedSkills: [],
+    targetRoles: [],
+    excludeRoles: [],
+    targetLocations: [],
+    seniorityLevels: [],
+    workModes: [],
+  });
   if (!raw || typeof raw !== "object") {
-    return {
-      ...DEFAULT_RESUME_PREFERENCES,
-      highlightedSkills: [],
-      targetRoles: [],
-      excludeRoles: [],
-      targetLocations: [],
-    };
+    return emptyDefaults();
   }
   const parsed = resumePreferencesSchema.safeParse(raw);
   if (!parsed.success) {
-    return {
-      ...DEFAULT_RESUME_PREFERENCES,
-      highlightedSkills: [],
-      targetRoles: [],
-      excludeRoles: [],
-      targetLocations: [],
-    };
+    return emptyDefaults();
   }
   return parsed.data;
 }
@@ -120,5 +148,31 @@ export function formatTrackLabel(track: ResumeTrack): string {
       return "Backend";
     case "frontend":
       return "Frontend";
+  }
+}
+
+export function formatSeniorityLabel(level: SeniorityLevel): string {
+  switch (level) {
+    case "intern":
+      return "Intern / Student";
+    case "junior":
+      return "Junior (0–2y)";
+    case "mid":
+      return "Mid-Level (2–4y)";
+    case "senior":
+      return "Senior (5+y)";
+    case "lead":
+      return "Lead / Staff";
+  }
+}
+
+export function formatWorkModeLabel(mode: WorkMode): string {
+  switch (mode) {
+    case "remote":
+      return "Remote";
+    case "hybrid":
+      return "Hybrid";
+    case "onsite":
+      return "On-site";
   }
 }

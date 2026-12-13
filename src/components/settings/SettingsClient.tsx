@@ -22,10 +22,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   DEFAULT_RESUME_PREFERENCES,
+  formatSeniorityLabel,
   formatTrackLabel,
+  formatWorkModeLabel,
   RESUME_TRACKS,
+  SENIORITY_LEVELS,
+  WORK_MODES,
   type ResumePreferences,
   type ResumeTrack,
+  type SeniorityLevel,
+  type WorkMode,
 } from "@/lib/resume-preferences";
 import {
   Bell,
@@ -127,6 +133,15 @@ export default function SettingsClient({
   );
   const [targetLocationsText, setTargetLocationsText] = useState(
     initialSettings.resumePreferences.targetLocations.join(", "),
+  );
+  const [seniorityLevels, setSeniorityLevels] = useState<SeniorityLevel[]>(
+    initialSettings.resumePreferences.seniorityLevels,
+  );
+  const [workModes, setWorkModes] = useState<WorkMode[]>(
+    initialSettings.resumePreferences.workModes,
+  );
+  const [enableGeminiSearch, setEnableGeminiSearch] = useState(
+    initialSettings.resumePreferences.enableGeminiSearch,
   );
 
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState("");
@@ -242,6 +257,18 @@ export default function SettingsClient({
     });
   };
 
+  const toggleSeniority = (level: SeniorityLevel) => {
+    setSeniorityLevels((prev) =>
+      prev.includes(level) ? prev.filter((x) => x !== level) : [...prev, level],
+    );
+  };
+
+  const toggleWorkMode = (mode: WorkMode) => {
+    setWorkModes((prev) =>
+      prev.includes(mode) ? prev.filter((x) => x !== mode) : [...prev, mode],
+    );
+  };
+
   const handleSaveResumePreferences = (e: React.FormEvent) => {
     e.preventDefault();
     const parseCsv = (val: string) =>
@@ -260,6 +287,9 @@ export default function SettingsClient({
         targetRoles: parseCsv(targetRolesText),
         excludeRoles: parseCsv(excludeRolesText),
         targetLocations: parseCsv(targetLocationsText),
+        seniorityLevels,
+        workModes,
+        enableGeminiSearch,
       });
       if (res.success && res.resumePreferences) {
         setHighlightedSkillsText(
@@ -270,7 +300,12 @@ export default function SettingsClient({
         setTargetLocationsText(
           res.resumePreferences.targetLocations.join(", "),
         );
-        toast.success("Resume & search preferences saved (synced with Telegram /resume).");
+        setSeniorityLevels(res.resumePreferences.seniorityLevels);
+        setWorkModes(res.resumePreferences.workModes);
+        setEnableGeminiSearch(res.resumePreferences.enableGeminiSearch);
+        toast.success(
+          "Resume & search criteria saved (synced with Telegram /resume & /filters).",
+        );
       } else {
         toast.error(res.error || "Failed to save resume preferences.");
       }
@@ -285,6 +320,9 @@ export default function SettingsClient({
         targetRoles: [],
         excludeRoles: [],
         targetLocations: [],
+        seniorityLevels: [],
+        workModes: [],
+        enableGeminiSearch: false,
       });
       if (res.success) {
         setPreferredTrack("auto");
@@ -295,6 +333,9 @@ export default function SettingsClient({
         setTargetRolesText("");
         setExcludeRolesText("");
         setTargetLocationsText("");
+        setSeniorityLevels([]);
+        setWorkModes([]);
+        setEnableGeminiSearch(false);
         toast.success("Resume & search preferences reset to defaults.");
       } else {
         toast.error(res.error || "Failed to reset resume preferences.");
@@ -922,13 +963,75 @@ export default function SettingsClient({
             <div className="border-border space-y-4 border-t pt-4">
               <div>
                 <p className="text-sm font-medium">
-                  Job Discovery Filters (optional)
+                  Job Search Criteria (synced with Telegram{" "}
+                  <code className="bg-muted text-foreground rounded px-1 py-0.5 font-mono text-xs">
+                    /filters
+                  </code>
+                  )
                 </p>
                 <p className="text-muted-foreground text-xs">
-                  Leave any field blank to use JobTrack&apos;s default Israel /
-                  Remote Junior DevOps &amp; Full-Stack filters.
+                  Drives dynamic LinkedIn, Remotive, Israeli job boards, and
+                  Gemini Web Search queries as well as ATS filtering and AI
+                  scoring. Leave blank to use defaults.
                 </p>
               </div>
+
+              <div className="space-y-2">
+                <Label>Seniority / Experience Levels</Label>
+                <div className="flex flex-wrap gap-2">
+                  {SENIORITY_LEVELS.map((level) => {
+                    const active = seniorityLevels.includes(level);
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => toggleSeniority(level)}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        }`}
+                      >
+                        {formatSeniorityLabel(level)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  Automatically excludes unselected seniority levels (e.g.
+                  Senior/Staff or Intern) and guides dynamic queries &amp;
+                  Gemini scoring. Leave none selected for default Junior.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Work Modes</Label>
+                <div className="flex flex-wrap gap-2">
+                  {WORK_MODES.map((mode) => {
+                    const active = workModes.includes(mode);
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => toggleWorkMode(mode)}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        }`}
+                      >
+                        {formatWorkModeLabel(mode)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  Selecting Remote only strictly requires remote postings.
+                  Remote roles automatically reject mismatched regions (e.g.
+                  US-only). Leave none selected to allow all modes.
+                </p>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="targetRoles">
@@ -943,11 +1046,11 @@ export default function SettingsClient({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="excludeRoles">
-                    Excluded Role Keywords (comma-separated)
+                    Extra Excluded Role Keywords (comma-separated)
                   </Label>
                   <Input
                     id="excludeRoles"
-                    placeholder="e.g. senior, staff, principal, manager, intern"
+                    placeholder="e.g. unpaid, sales, helpdesk, security clearance"
                     value={excludeRolesText}
                     onChange={(e) => setExcludeRolesText(e.target.value)}
                   />
@@ -955,14 +1058,34 @@ export default function SettingsClient({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="targetLocations">
-                  Target Locations (comma-separated)
+                  Target Locations (comma-separated — first location gets priority)
                 </Label>
                 <Input
                   id="targetLocations"
-                  placeholder="e.g. israel, tel aviv, herzliya, remote"
+                  placeholder="e.g. Tel Aviv, Ramat Gan, Herzliya, Petah Tikva, Ra'anana, Israel"
                   value={targetLocationsText}
                   onChange={(e) => setTargetLocationsText(e.target.value)}
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="enableGeminiSearch">
+                  Gemini Web Search Grounding (Broader Discovery)
+                </Label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    id="enableGeminiSearch"
+                    type="checkbox"
+                    checked={enableGeminiSearch}
+                    onChange={(e) => setEnableGeminiSearch(e.target.checked)}
+                    className="accent-primary size-4 rounded"
+                  />
+                  <span className="text-sm">
+                    {enableGeminiSearch
+                      ? "Enabled — run multi-query Google Search across Israeli boards & career pages using your Gemini key"
+                      : "Disabled — use ATS boards, LinkedIn, Remotive & Israeli job boards only"}
+                  </span>
+                </div>
               </div>
             </div>
 

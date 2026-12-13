@@ -8,19 +8,22 @@ Verified resume facts live in [`agent/master-resume.json`](./master-resume.json)
 ## 1. Candidate Profile & Search Criteria
 
 - **Candidate:** Fredi Bulshtein (`Fredi1574@gmail.com`)
-- **Experience Level:** Junior / Entry-Level & New Grad (0–2 years)
+- **Experience Level:** Junior & Mid-Level (0–4 years)
   - Includes ~1 year at **E&A Financial Systems** (2025 – Present), including **3+ months in a DevOps role**.
 - **Primary Target Tracks (Highest Priority):**
   1. **DevOps / Infrastructure Automation Engineer** (Python, Bash, PowerShell, CI/CD, Docker, Server Admin, High-Availability Systems)
   2. **Full-Stack Software Engineer** (TypeScript, React, Next.js, Node.js, PostgreSQL, Prisma ORM, REST APIs)
 - **Secondary Target Tracks:** 3. **Backend Software Engineer** (Node.js, Express, Python, PostgreSQL, REST APIs) 4. **Frontend Software Engineer** (React.js, Next.js, TypeScript, Tailwind CSS)
 - **Locations & Work Models:**
-  - **Central Israel** (Tel-Aviv, Ramat Gan, Herzliya, Petah Tikva, Ra'anana, Kfar Saba, Sharon, etc.) — **Remote, Hybrid, or On-site** are all acceptable.
-  - **Remote (Israel)** — acceptable.
+  - **Central Israel with emphasis on Tel-Aviv** (Tel Aviv, Ramat Gan, Herzliya, Petah Tikva, Ra'anana, Kfar Saba, Hod HaSharon, Givatayim, Holon, Rishon LeZion, Rehovot, Netanya, Sharon).
+  - **Work Modes:** **Remote (Israeli company only)**, **Hybrid**, or **On-site** are all acceptable.
+- **Discovery Sources:** Broadened Israel-wide search via expanded Israeli ATS boards (Greenhouse, Lever, Ashby, SmartRecruiters), dynamic LinkedIn Israel search, multi-query Gemini Web Search grounding (Comeet, Israeli boards & startup career pages), and direct Israeli job boards (Secret Tel Aviv, Drushim).
 - **Salary Filter:** No strict minimum salary filter (most Israeli postings do not publish salary; do not skip postings without salary).
 - **Exclusions / Deal-Breakers:**
-  - Skip unpaid roles, student-only positions, non-tech IT helpdesk roles, and security-clearance-only roles.
-  - Skip Senior/Staff/Principal roles requiring 5+ years of experience.
+  - Skip unpaid roles, student/intern-only positions, non-tech IT helpdesk roles, and security-clearance-only roles.
+  - Skip Senior/Staff/Principal/Lead/Manager roles requiring 5+ years of experience.
+  - Skip non-Israeli global/US/EU-only remote roles.
+- **Manual Editing:** Update anytime in JobTrack **`/settings`** (Job Search Criteria) or via Telegram **`/filters`**.
 
 ---
 
