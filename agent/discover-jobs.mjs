@@ -1000,6 +1000,28 @@ async function sendRunnerEmptyRunNotification(
   });
 }
 
+async function sendRunnerErrorNotification(userId, errorMessage) {
+  if (!RUNNER_SECRET || !userId) return;
+  try {
+    await fetchJobTrackJson(`${BASE_URL}/api/v1/runner/notify-error`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RUNNER_SECRET}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        userId,
+        errorMessage: String(errorMessage || "Unknown error").slice(0, 2000),
+      }),
+    });
+  } catch (notifyErr) {
+    console.warn(
+      `[JobTrack Agent] Could not send error notification for ${userId}:`,
+      notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+    );
+  }
+}
+
 async function dispatchRunnerJob(userId, job, resumeUrl, resumeFileName) {
   const notesLines = [
     `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
@@ -1253,6 +1275,7 @@ async function main() {
 
     const allRawJobs = await scrapeAllRawBoards();
 
+    let failedCount = 0;
     for (const user of users) {
       const overrideScore =
         RAW_MIN_FIT_SCORE_OVERRIDE !== "" &&
@@ -1274,15 +1297,23 @@ async function main() {
           mode: "runner",
         });
       } catch (err) {
+        failedCount += 1;
+        const errMsg = err instanceof Error ? err.message : String(err);
         console.error(
           `[JobTrack Agent] Failed for user ${user.name || user.id}:`,
-          err instanceof Error ? err.message : String(err),
+          errMsg,
         );
+        if (!DRY_RUN) {
+          await sendRunnerErrorNotification(user.id, errMsg);
+        }
       }
     }
 
     if (!DRY_RUN) {
       saveScoredCache(scoredCache);
+    }
+    if (TARGET_USER_ID && failedCount > 0) {
+      process.exitCode = 1;
     }
     return;
   }
