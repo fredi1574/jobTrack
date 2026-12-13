@@ -12,7 +12,7 @@ function formatFriendlyError(raw: string): string {
   if (/API_KEY_INVALID|API key not valid/i.test(raw)) {
     return (
       "Your Gemini API key was rejected by Google AI Studio.\n" +
-      "Please add a valid Google AI Studio key (starts with AIza...) in JobTrack → Settings → Gemini API Key."
+      "Please update it with a valid Google AI Studio key in JobTrack → Settings → Gemini API Key."
     );
   }
   if (/429|RESOURCE_EXHAUSTED|quota/i.test(raw)) {

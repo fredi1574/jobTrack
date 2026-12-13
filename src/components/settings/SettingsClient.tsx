@@ -699,11 +699,7 @@ export default function SettingsClient({
                 (free tier — no credit card required).
               </li>
               <li>
-                Copy the key (starts with{" "}
-                <code className="bg-background rounded px-1 py-0.5 font-mono text-xs">
-                  AIza...
-                </code>
-                ), paste it below, and click{" "}
+                Copy the key, paste it below, and click{" "}
                 <strong className="text-foreground">Save Gemini Key</strong>.
               </li>
             </ol>
@@ -717,7 +713,7 @@ export default function SettingsClient({
               placeholder={
                 hasGeminiApiKey
                   ? "Paste a new Gemini API key to replace existing"
-                  : "AIza..."
+                  : "Paste your Google AI Studio API key"
               }
               value={geminiApiKeyInput}
               onChange={(e) => setGeminiApiKeyInput(e.target.value)}
