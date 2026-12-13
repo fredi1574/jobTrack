@@ -154,15 +154,62 @@ function normalizeKey(company, position) {
   return `${String(company || "").trim().toLowerCase()}::${String(position || "").trim().toLowerCase()}`;
 }
 
+const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 async function fetchJson(url, options = {}) {
-  const res = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} for ${url}`);
+  const {
+    retries = 0,
+    retryDelayMs = 2_500,
+    timeoutMs = 20_000,
+    ...fetchOptions
+  } = options;
+
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...fetchOptions,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status} for ${url}`);
+        if (attempt < retries && RETRYABLE_HTTP_STATUSES.has(res.status)) {
+          lastError = err;
+          const delay = retryDelayMs * 2 ** attempt;
+          console.warn(
+            `[JobTrack Agent] ${err.message} — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${retries})...`,
+          );
+          await new Promise((r) => setTimeout(r, delay));
+          continue;
+        }
+        throw err;
+      }
+      return res.json();
+    } catch (err) {
+      lastError = err;
+      if (attempt < retries && !String(err?.message || "").startsWith("HTTP 4")) {
+        const delay = retryDelayMs * 2 ** attempt;
+        console.warn(
+          `[JobTrack Agent] Request failed for ${url} (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${retries})...`,
+        );
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+      throw err;
+    }
   }
-  return res.json();
+  throw lastError;
+}
+
+// JobTrack API endpoints hit Neon serverless Postgres, which can cold-start on
+// scheduled runs; allow generous timeout + exponential backoff retries.
+function fetchJobTrackJson(url, options = {}) {
+  return fetchJson(url, {
+    retries: 3,
+    retryDelayMs: 2_500,
+    timeoutMs: 45_000,
+    ...options,
+  });
 }
 
 async function fetchExistingApplications() {
@@ -170,7 +217,7 @@ async function fetchExistingApplications() {
     console.warn("JOBTRACK_API_KEY not set — skipping existing-app deduplication.");
     return { urls: new Set(), keys: new Set() };
   }
-  const data = await fetchJson(`${BASE_URL}/api/v1/applications?limit=500`, {
+  const data = await fetchJobTrackJson(`${BASE_URL}/api/v1/applications?limit=500`, {
     headers: { Authorization: `Bearer ${API_KEY}` },
   });
   const urls = new Set();
@@ -280,7 +327,7 @@ async function resolveAgentConfig() {
 
   if (API_KEY) {
     try {
-      const config = await fetchJson(`${BASE_URL}/api/v1/agent-config`, {
+      const config = await fetchJobTrackJson(`${BASE_URL}/api/v1/agent-config`, {
         headers: { Authorization: `Bearer ${API_KEY}` },
       });
       const parsed = Number(config?.minFitScore);
@@ -868,7 +915,7 @@ async function logApplicationToJobTrack(job, resumeUrl, resumeFileName) {
     `Tailored Resume: ${resumeFileName}`,
   ].filter(Boolean);
 
-  return fetchJson(`${BASE_URL}/api/v1/applications`, {
+  return fetchJobTrackJson(`${BASE_URL}/api/v1/applications`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${API_KEY}`,
@@ -900,7 +947,7 @@ async function sendJobAlertNotifications(createdJobs) {
       details.push("", job.whyFit);
     }
 
-    await fetchJson(`${BASE_URL}/api/v1/notify`, {
+    await fetchJobTrackJson(`${BASE_URL}/api/v1/notify`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${API_KEY}`,
@@ -919,7 +966,7 @@ async function sendJobAlertNotifications(createdJobs) {
 
 async function sendEmptyRunNotification({ totalRaw, freshCount, minFitScore }) {
   if (!API_KEY) return;
-  await fetchJson(`${BASE_URL}/api/v1/notify`, {
+  await fetchJobTrackJson(`${BASE_URL}/api/v1/notify`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${API_KEY}`,
@@ -939,7 +986,7 @@ async function dispatchRunnerJob(userId, job, resumeUrl, resumeFileName) {
     `Tailored Resume: ${resumeFileName}`,
   ].filter(Boolean);
 
-  return fetchJson(`${BASE_URL}/api/v1/runner/dispatch-job`, {
+  return fetchJobTrackJson(`${BASE_URL}/api/v1/runner/dispatch-job`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${RUNNER_SECRET}`,
@@ -1152,7 +1199,7 @@ async function main() {
     console.log(
       `[JobTrack Agent] Running in MULTI-USER runner mode (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}).`,
     );
-    const data = await fetchJson(`${BASE_URL}/api/v1/runner/users`, {
+    const data = await fetchJobTrackJson(`${BASE_URL}/api/v1/runner/users`, {
       headers: { Authorization: `Bearer ${RUNNER_SECRET}` },
     });
     const users = Array.isArray(data.users) ? data.users : [];
