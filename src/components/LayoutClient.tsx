@@ -30,7 +30,7 @@ export default function LayoutClient({ children }: LayoutClientProps) {
       {shouldShowSidebar && <Sidebar />}
       <main
         className={cn(
-          "min-w-0 flex-1",
+          "bg-background/90 min-w-0 flex-1",
           shouldShowSidebar &&
             "pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0",
         )}
