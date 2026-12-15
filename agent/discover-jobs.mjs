@@ -308,6 +308,7 @@ const DEFAULT_RESUME_PREFERENCES = {
   seniorityLevels: [],
   workModes: [],
   enableGeminiSearch: false,
+  notifyOnEmpty: false,
 };
 
 function cleanStringList(raw, maxItems = 20) {
@@ -362,6 +363,8 @@ function normalizeResumePreferences(raw) {
     : [];
   const enableGeminiSearch =
     typeof raw.enableGeminiSearch === "boolean" ? raw.enableGeminiSearch : false;
+  const notifyOnEmpty =
+    typeof raw.notifyOnEmpty === "boolean" ? raw.notifyOnEmpty : false;
 
   return {
     preferredTrack,
@@ -375,6 +378,7 @@ function normalizeResumePreferences(raw) {
     seniorityLevels,
     workModes,
     enableGeminiSearch,
+    notifyOnEmpty,
   };
 }
 
@@ -1807,8 +1811,11 @@ async function processUserDiscovery({
     `[${userLabel}] Eligible: ${filteredJobs.length}, Fresh: ${freshCandidates.length}, Scoring: ${prioritizedCandidates.length} (skipped ${skippedFromCache} cached, minScore=${minFitScore}, track=${resumePreferences.preferredTrack}, seniority=${resumePreferences.seniorityLevels.join("+") || "default"}, modes=${resumePreferences.workModes.join("+") || "any"})`,
   );
 
+  const shouldNotifyOnEmpty =
+    NOTIFY_ON_EMPTY || Boolean(resumePreferences.notifyOnEmpty);
+
   if (prioritizedCandidates.length === 0) {
-    if (!DRY_RUN && NOTIFY_ON_EMPTY) {
+    if (!DRY_RUN && shouldNotifyOnEmpty) {
       if (mode === "single") {
         await sendEmptyRunNotification({
           totalRaw: filteredJobs.length,
@@ -1911,7 +1918,7 @@ async function processUserDiscovery({
       console.log(
         `[${userLabel}] Logged ${createdJobs.length} applications and sent ${createdJobs.length} interactive Telegram alert(s).`,
       );
-    } else if (!DRY_RUN && createdJobs.length === 0 && NOTIFY_ON_EMPTY) {
+    } else if (!DRY_RUN && createdJobs.length === 0 && shouldNotifyOnEmpty) {
       await sendEmptyRunNotification({
         totalRaw: filteredJobs.length,
         freshCount: freshCandidates.length,
@@ -1922,7 +1929,7 @@ async function processUserDiscovery({
     console.log(
       `[${userLabel}] Dispatched ${createdJobs.length} new job(s) & Telegram alert(s).`,
     );
-    if (!DRY_RUN && createdJobs.length === 0 && NOTIFY_ON_EMPTY) {
+    if (!DRY_RUN && createdJobs.length === 0 && shouldNotifyOnEmpty) {
       await sendRunnerEmptyRunNotification(userId, {
         totalRaw: filteredJobs.length,
         freshCount: freshCandidates.length,

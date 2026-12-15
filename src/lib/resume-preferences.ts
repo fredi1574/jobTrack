@@ -36,6 +36,7 @@ export interface ResumePreferences {
   seniorityLevels: SeniorityLevel[];
   workModes: WorkMode[];
   enableGeminiSearch: boolean;
+  notifyOnEmpty: boolean;
 }
 
 export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
@@ -50,6 +51,7 @@ export const DEFAULT_RESUME_PREFERENCES: ResumePreferences = {
   seniorityLevels: [],
   workModes: [],
   enableGeminiSearch: false,
+  notifyOnEmpty: false,
 };
 
 function dedupeStringList(items: string[]): string[] {
@@ -114,6 +116,7 @@ export const resumePreferencesSchema = z.object({
     .default([])
     .transform((items) => Array.from(new Set(items))),
   enableGeminiSearch: z.boolean().default(false),
+  notifyOnEmpty: z.boolean().default(false),
 });
 
 export function normalizeResumePreferences(raw: unknown): ResumePreferences {

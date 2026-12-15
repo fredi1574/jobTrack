@@ -207,6 +207,10 @@ export default function SettingsClient({
   const [enableGeminiSearch, setEnableGeminiSearch] = useState(
     initialSettings.resumePreferences.enableGeminiSearch,
   );
+  const [notifyOnEmpty, setNotifyOnEmpty] = useState(
+    initialSettings.resumePreferences.notifyOnEmpty,
+  );
+  const [isSavingEmptyNotif, startSaveEmptyNotif] = useTransition();
 
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState("");
   const [hasGeminiApiKey, setHasGeminiApiKey] = useState(
@@ -255,6 +259,7 @@ export default function SettingsClient({
     seniorityLevels,
     workModes,
     enableGeminiSearch,
+    notifyOnEmpty,
   });
 
   const syncSavedPreferences = (saved: ResumePreferences) => {
@@ -265,6 +270,28 @@ export default function SettingsClient({
     setSeniorityLevels(saved.seniorityLevels);
     setWorkModes(saved.workModes);
     setEnableGeminiSearch(saved.enableGeminiSearch);
+    setNotifyOnEmpty(saved.notifyOnEmpty);
+  };
+
+  const handleToggleNotifyOnEmpty = (next: boolean) => {
+    setNotifyOnEmpty(next);
+    startSaveEmptyNotif(async () => {
+      const res = await updateResumePreferences({
+        ...buildCurrentPreferences(),
+        notifyOnEmpty: next,
+      });
+      if (res.success && res.resumePreferences) {
+        syncSavedPreferences(res.resumePreferences);
+        toast.success(
+          next
+            ? "You'll be notified on Telegram even when scheduled searches find 0 new matches."
+            : "Empty scheduled search summaries muted.",
+        );
+      } else {
+        setNotifyOnEmpty(!next);
+        toast.error(res.error || "Failed to update notification preference.");
+      }
+    });
   };
 
   const toggleSeniority = (level: SeniorityLevel) => {
@@ -1102,6 +1129,24 @@ export default function SettingsClient({
               </div>
             </form>
 
+            <label
+              htmlFor="notifyOnEmpty"
+              className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs"
+            >
+              <input
+                id="notifyOnEmpty"
+                type="checkbox"
+                checked={notifyOnEmpty}
+                disabled={isSavingEmptyNotif}
+                onChange={(e) => handleToggleNotifyOnEmpty(e.target.checked)}
+                className="accent-primary size-4 rounded"
+              />
+              <span className="text-muted-foreground">
+                Notify me on Telegram even when a scheduled search finds 0 new
+                matches
+              </span>
+            </label>
+
             <details
               open={!savedChatId}
               className="group border-border/70 rounded-lg border"
@@ -1209,6 +1254,24 @@ export default function SettingsClient({
                 </Button>
               )}
             </form>
+
+            <label
+              htmlFor="notifyOnEmpty"
+              className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs"
+            >
+              <input
+                id="notifyOnEmpty"
+                type="checkbox"
+                checked={notifyOnEmpty}
+                disabled={isSavingEmptyNotif}
+                onChange={(e) => handleToggleNotifyOnEmpty(e.target.checked)}
+                className="accent-primary size-4 rounded"
+              />
+              <span className="text-muted-foreground">
+                Notify me on Telegram even when a scheduled search finds 0 new
+                matches
+              </span>
+            </label>
 
             <details
               open={!isGeminiReady}
