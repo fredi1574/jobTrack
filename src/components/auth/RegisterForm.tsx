@@ -130,7 +130,7 @@ export function RegisterForm({
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
           Create your account
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
           Start tracking applications and automating your job search.
         </p>
       </div>
@@ -153,7 +153,7 @@ export function RegisterForm({
               <div className="w-full border-t border-slate-200 dark:border-slate-800" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white px-2.5 text-slate-400 dark:bg-slate-950 dark:text-slate-500">
+              <span className="bg-white px-2.5 text-slate-600 dark:bg-slate-950 dark:text-slate-300">
                 or register with email
               </span>
             </div>
@@ -168,7 +168,7 @@ export function RegisterForm({
             className="text-sm font-medium text-slate-700 dark:text-slate-200"
           >
             Name{" "}
-            <span className="font-normal text-slate-400 dark:text-slate-500">
+            <span className="font-normal text-slate-500 dark:text-slate-400">
               (optional)
             </span>
           </Label>
@@ -181,7 +181,7 @@ export function RegisterForm({
             onChange={handleChange}
             placeholder="Alex Morgan"
             disabled={loading}
-            className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+            className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />
         </div>
 
@@ -202,7 +202,7 @@ export function RegisterForm({
             placeholder="you@example.com"
             required
             disabled={loading}
-            className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+            className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />
         </div>
 
@@ -223,7 +223,7 @@ export function RegisterForm({
             required
             minLength={8}
             disabled={loading}
-            className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+            className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />
           {form.password.length > 0 ? (
             <div className="space-y-1 pt-1">
@@ -239,7 +239,7 @@ export function RegisterForm({
                   />
                 ))}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Strength:{" "}
                 <span className="font-medium text-slate-700 dark:text-slate-200">
                   {strength.label}
@@ -248,7 +248,7 @@ export function RegisterForm({
               </p>
             </div>
           ) : (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Minimum 8 characters. Mix letters, numbers, and symbols for a
               stronger password.
             </p>
@@ -273,7 +273,7 @@ export function RegisterForm({
               placeholder="Enter your invite code"
               required
               disabled={loading}
-              className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+              className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
             />
           </div>
         )}
@@ -294,7 +294,7 @@ export function RegisterForm({
         </Button>
       </form>
 
-      <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-center text-sm text-slate-600 dark:text-slate-300">
         Already have an account?{" "}
         <Link
           href="/login"

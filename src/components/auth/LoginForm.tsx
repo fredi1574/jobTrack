@@ -73,7 +73,7 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
           Welcome back
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
           Sign in to your account to continue tracking applications.
         </p>
       </div>
@@ -99,7 +99,7 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
           <div className="w-full border-t border-slate-200 dark:border-slate-800" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-white px-2.5 text-slate-400 dark:bg-slate-950 dark:text-slate-500">
+          <span className="bg-white px-2.5 text-slate-600 dark:bg-slate-950 dark:text-slate-300">
             or continue with email
           </span>
         </div>
@@ -123,7 +123,7 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
             onChange={(event) => setEmail(event.target.value)}
             required
             disabled={loading}
-            className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+            className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />
         </div>
 
@@ -143,7 +143,7 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
             onChange={(event) => setPassword(event.target.value)}
             required
             disabled={loading}
-            className="h-11 border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus-visible:ring-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+            className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />
         </div>
 
@@ -163,7 +163,7 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
         </Button>
       </form>
 
-      <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-center text-sm text-slate-600 dark:text-slate-300">
         Don&apos;t have an account?{" "}
         <Link
           href="/register"

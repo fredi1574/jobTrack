@@ -35,7 +35,7 @@ export default async function AuthLayout({
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Home
@@ -44,18 +44,18 @@ export default async function AuthLayout({
 
         <main className="mx-auto my-8 w-full max-w-[400px]">{children}</main>
 
-        <footer className="flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+        <footer className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
           <span>© {new Date().getFullYear()} jobTrack</span>
           <div className="flex items-center gap-4">
             <Link
               href="/privacy"
-              className="transition-colors hover:text-slate-600 dark:hover:text-slate-300"
+              className="transition-colors hover:text-slate-900 dark:hover:text-white"
             >
               Privacy
             </Link>
             <Link
               href="/support"
-              className="transition-colors hover:text-slate-600 dark:hover:text-slate-300"
+              className="transition-colors hover:text-slate-900 dark:hover:text-white"
             >
               Support
             </Link>
@@ -86,7 +86,7 @@ export default async function AuthLayout({
             <h2 className="text-3xl font-bold tracking-tight text-white">
               Your job search, organized and on autopilot.
             </h2>
-            <p className="text-sm leading-relaxed text-slate-400">
+            <p className="text-sm leading-relaxed text-slate-300">
               Track every application from discovery to offer while your AI
               agent scouts matching roles and tailors your resume automatically.
             </p>
@@ -112,9 +112,9 @@ export default async function AuthLayout({
                 94% Fit
               </span>
             </div>
-            <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
+            <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-300">
               <span>Tailored PDF resume attached</span>
-              <span className="font-medium text-blue-400">
+              <span className="font-medium text-blue-300">
                 Saved to To Apply →
               </span>
             </div>
@@ -136,7 +136,7 @@ export default async function AuthLayout({
           </ul>
         </div>
 
-        <p className="relative z-10 text-xs text-slate-500">
+        <p className="relative z-10 text-xs text-slate-300">
           Built for focused, high-signal job hunting.
         </p>
       </aside>
