@@ -1,28 +1,21 @@
 "use client";
+
 import { Button } from "@/components/ui/button";
 import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
-import {
-  Coffee,
-  LogOut,
-  Menu,
-  Moon,
-  Shield,
-  Sun,
-} from "lucide-react";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Coffee, LogOut, Moon, Shield, Sun } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "../BrandLogo";
-import { NavLinkContent, SidebarNav } from "../SidebarNav";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Applications",
@@ -33,11 +26,19 @@ const PAGE_TITLES: Record<string, string> = {
   "/privacy": "Privacy",
 };
 
+function getUserInitials(name?: string | null, email?: string | null): string {
+  const source = (name || email || "U").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export default function MobileHeader() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const { setTheme, resolvedTheme } = useTheme();
-  const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export default function MobileHeader() {
 
   const isDarkMode = mounted && resolvedTheme === "dark";
   const pageTitle = PAGE_TITLES[pathname] ?? "JobTrack";
+  const initials = getUserInitials(session.user.name, session.user.email);
 
   return (
     <header className="bg-background/85 border-border/70 sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-4 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] backdrop-blur-md md:hidden">
@@ -83,81 +85,50 @@ export default function MobileHeader() {
           )}
         </Button>
 
-        <Drawer direction="left" open={open} onOpenChange={setOpen}>
-          <DrawerTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Open navigation menu"
-              className="size-9"
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Account menu"
+              className="bg-primary/12 text-primary ring-primary/25 hover:bg-primary/20 flex size-8 cursor-pointer items-center justify-center rounded-full text-xs font-semibold ring-1 transition-colors"
             >
-              <Menu className="size-5" />
-            </Button>
-          </DrawerTrigger>
-          <DrawerContent className="flex h-full w-[82vw] max-w-[300px] flex-col p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-            <DrawerHeader className="px-2 pt-1 pb-4 text-left">
-              <DrawerTitle className="flex items-center gap-2.5">
-                <BrandLogo className="size-8 shrink-0" />
-                <span>JobTrack</span>
-              </DrawerTitle>
-              <DrawerDescription className="truncate">
-                {session.user.name || session.user.email}
-              </DrawerDescription>
-            </DrawerHeader>
-
-            <div className="flex-1 overflow-y-auto">
-              <SidebarNav onNavigate={() => setOpen(false)} />
-            </div>
-
-            <div className="border-border flex flex-col gap-1 border-t pt-3">
-              <span className="text-muted-foreground mb-1 px-3 text-[11px] font-semibold tracking-wider uppercase">
-                General
-              </span>
-              <Link
-                href="/support"
-                onClick={() => setOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  pathname === "/support"
-                    ? "bg-primary/12 text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
-              >
-                <NavLinkContent icon={Coffee} label="Support" />
+              {initials}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel className="font-normal">
+              <p className="truncate text-xs font-semibold">
+                {session.user.name || "Account"}
+              </p>
+              {session.user.email && (
+                <p className="text-muted-foreground truncate text-[11px]">
+                  {session.user.email}
+                </p>
+              )}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/support" className="flex cursor-pointer items-center gap-2">
+                <Coffee className="size-4" />
+                <span>Support</span>
               </Link>
-              <Link
-                href="/privacy"
-                onClick={() => setOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  pathname === "/privacy"
-                    ? "bg-primary/12 text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
-              >
-                <NavLinkContent icon={Shield} label="Privacy" />
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/privacy" className="flex cursor-pointer items-center gap-2">
+                <Shield className="size-4" />
+                <span>Privacy</span>
               </Link>
-              <button
-                type="button"
-                onClick={() => setTheme(isDarkMode ? "light" : "dark")}
-                className="text-muted-foreground hover:bg-accent hover:text-foreground flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium"
-              >
-                {isDarkMode ? (
-                  <Sun className="size-4 shrink-0 text-amber-400" />
-                ) : (
-                  <Moon className="size-4 shrink-0 text-indigo-500" />
-                )}
-                {isDarkMode ? "Light mode" : "Dark mode"}
-              </button>
-              <button
-                type="button"
-                onClick={() => signOut({ callbackUrl: "/" })}
-                className="text-muted-foreground mt-1 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
-              >
-                <LogOut className="size-4 shrink-0" />
-                Sign out
-              </button>
-            </div>
-          </DrawerContent>
-        </Drawer>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => signOut({ callbackUrl: "/" })}
+              className="cursor-pointer text-rose-600 focus:bg-rose-500/10 focus:text-rose-600 dark:text-rose-400 dark:focus:text-rose-400"
+            >
+              <LogOut className="mr-2 size-4" />
+              <span>Sign out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );
