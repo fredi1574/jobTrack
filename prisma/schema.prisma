@@ -21,17 +21,22 @@ model User {
   emailVerified  DateTime?
   image          String?
   password       String?
-  telegramChatId        String?
-  ntfyTopicUrl          String?
-  agentMinFitScore      Int           @default(70)
-  resumePreferences     Json?
-  geminiApiKeyEncrypted String?
-  masterResume          Json?
-  accounts       Account[]
-  sessions       Session[]
-  applications   Application[]
-  contacts       Contact[]
-  apiKeys        ApiKey[]
+  telegramChatId             String?
+  telegramLinkToken          String?       @unique
+  telegramLinkTokenExpiresAt DateTime?
+  lastManualSearchAt         DateTime?
+  agentMinFitScore           Int           @default(70)
+  resumePreferences          Json?
+  geminiApiKeyEncrypted      String?
+  masterResume               Json?
+  accounts                   Account[]
+  sessions                   Session[]
+  applications               Application[]
+  contacts                   Contact[]
+  apiKeys                    ApiKey[]
+  agentRuns                  AgentRun[]
+
+  @@index([telegramChatId])
 }
 
 model ApiKey {
@@ -63,10 +68,42 @@ model Application {
   jobSource            String?
   salary               Int?
   interviewDate        DateTime?
-  pinned               Boolean   @default(false)
+  pinned               Boolean                    @default(false)
+  statusHistory        ApplicationStatusHistory[]
 
   @@index([UserId])
   @@index([UserId, appliedAt])
+  @@index([UserId, status])
+  @@index([UserId, url])
+}
+
+model ApplicationStatusHistory {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus    String?
+  toStatus      String
+  changedAt     DateTime    @default(now())
+
+  @@index([applicationId, changedAt(sort: Desc)])
+}
+
+model AgentRun {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trigger      String    @default("scheduled")
+  status       String
+  totalRaw     Int       @default(0)
+  freshCount   Int       @default(0)
+  matchedCount Int       @default(0)
+  createdCount Int       @default(0)
+  minFitScore  Int       @default(70)
+  errorMessage String?
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  @@index([userId, startedAt(sort: Desc)])
 }
 
 model Contact {

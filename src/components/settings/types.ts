@@ -8,6 +8,20 @@ export interface ApiKeyItem {
   createdAt: Date | string;
 }
 
+export interface AgentRunItem {
+  id: string;
+  trigger: string;
+  status: string;
+  totalRaw: number;
+  freshCount: number;
+  matchedCount: number;
+  createdCount: number;
+  minFitScore: number;
+  errorMessage: string | null;
+  startedAt: Date | string;
+  finishedAt: Date | string | null;
+}
+
 export interface InitialSettings {
   telegramChatId: string;
   agentMinFitScore: number;
@@ -23,6 +37,7 @@ export interface InitialSettings {
   telegramBotConfigured: boolean;
   telegramBotUsername: string;
   apiKeys: ApiKeyItem[];
+  agentRuns: AgentRunItem[];
 }
 
 export type SettingsSection = "search" | "resume" | "connections" | "api";

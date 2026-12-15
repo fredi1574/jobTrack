@@ -7,9 +7,6 @@ const WORKFLOW_FILE = "daily-job-agent.yml";
 const DEFAULT_GITHUB_REPO = "fredi1574/jobTrack";
 const COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes per user
 
-// Per-instance cooldown map (supplemented by GitHub active-run check across cold starts)
-const lastTriggeredByUser = new Map<string, number>();
-
 export function isManualJobSearchConfigured(): boolean {
   return Boolean(process.env.GITHUB_ACTIONS_TOKEN?.trim());
 }
@@ -41,6 +38,7 @@ export async function triggerManualJobSearch(
     select: {
       masterResume: true,
       geminiApiKeyEncrypted: true,
+      lastManualSearchAt: true,
     },
   });
 
@@ -74,9 +72,9 @@ export async function triggerManualJobSearch(
     };
   }
 
-  // Per-user cooldown check
+  // DB-backed per-user cooldown check (survives serverless cold starts)
   const now = Date.now();
-  const lastAt = lastTriggeredByUser.get(userId);
+  const lastAt = user.lastManualSearchAt?.getTime();
   if (lastAt && now - lastAt < COOLDOWN_MS) {
     const remainingSec = Math.ceil((COOLDOWN_MS - (now - lastAt)) / 1000);
     const remainingMin = Math.ceil(remainingSec / 60);
@@ -161,7 +159,15 @@ export async function triggerManualJobSearch(
       };
     }
 
-    lastTriggeredByUser.set(userId, now);
+    await prisma.user
+      .update({
+        where: { id: userId },
+        data: { lastManualSearchAt: new Date(now) },
+      })
+      .catch((err) => {
+        console.warn("Could not persist lastManualSearchAt:", err);
+      });
+
     return {
       ok: true,
       status: 202,

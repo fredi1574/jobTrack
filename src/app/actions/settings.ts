@@ -140,10 +140,28 @@ export async function updateNotificationSettings(input: {
   }
 
   try {
+    const nextChatId = parsed.data.telegramChatId || null;
+    if (nextChatId) {
+      const conflict = await prisma.user.findFirst({
+        where: {
+          telegramChatId: nextChatId,
+          id: { not: session.user.id },
+        },
+        select: { id: true },
+      });
+      if (conflict) {
+        return {
+          success: false as const,
+          error:
+            "This Telegram Chat ID is already linked to another JobTrack account.",
+        };
+      }
+    }
+
     await prisma.user.update({
       where: { id: session.user.id },
       data: {
-        telegramChatId: parsed.data.telegramChatId || null,
+        telegramChatId: nextChatId,
         ...(parsed.data.agentMinFitScore !== undefined
           ? { agentMinFitScore: parsed.data.agentMinFitScore }
           : {}),
@@ -157,6 +175,47 @@ export async function updateNotificationSettings(input: {
     return {
       success: false as const,
       error: "Failed to save notification settings.",
+    };
+  }
+}
+
+export async function generateTelegramLinkToken() {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const botUsername =
+    process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || "";
+  if (!botUsername || !process.env.TELEGRAM_BOT_TOKEN?.trim()) {
+    return {
+      success: false as const,
+      error: "Telegram bot is not configured on the server yet.",
+    };
+  }
+
+  const token = crypto.randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: {
+        telegramLinkToken: token,
+        telegramLinkTokenExpiresAt: expiresAt,
+      },
+    });
+
+    return {
+      success: true as const,
+      deepLink: `https://t.me/${botUsername}?start=link_${token}`,
+      expiresInMinutes: 15,
+    };
+  } catch (error) {
+    console.error("Failed to generate Telegram link token:", error);
+    return {
+      success: false as const,
+      error: "Failed to generate Telegram connection link.",
     };
   }
 }

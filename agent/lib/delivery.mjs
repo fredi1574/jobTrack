@@ -242,3 +242,25 @@ export async function dispatchRunnerJob(
     }),
   });
 }
+
+export async function recordRunnerAgentRun(
+  { baseUrl, runnerSecret },
+  payload,
+) {
+  if (!runnerSecret || !payload?.userId) return;
+  try {
+    await fetchJobTrackJson(`${baseUrl}/api/v1/runner/record-run`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${runnerSecret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.warn(
+      `[JobTrack Agent] Could not record agent run for ${payload.userId}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}

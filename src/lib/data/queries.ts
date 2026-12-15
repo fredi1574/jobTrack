@@ -61,7 +61,7 @@ function getCachedContacts(userId: string) {
 function getCachedRawAgentSettings(userId: string) {
   return unstable_cache(
     async () => {
-      const [user, apiKeys] = await Promise.all([
+      const [user, apiKeys, agentRuns] = await Promise.all([
         prisma.user.findUnique({
           where: { id: userId },
           select: {
@@ -83,8 +83,28 @@ function getCachedRawAgentSettings(userId: string) {
           },
           orderBy: { createdAt: "desc" },
         }),
+        prisma.agentRun
+          .findMany({
+            where: { userId },
+            select: {
+              id: true,
+              trigger: true,
+              status: true,
+              totalRaw: true,
+              freshCount: true,
+              matchedCount: true,
+              createdCount: true,
+              minFitScore: true,
+              errorMessage: true,
+              startedAt: true,
+              finishedAt: true,
+            },
+            orderBy: { startedAt: "desc" },
+            take: 10,
+          })
+          .catch(() => []),
       ]);
-      return { user, apiKeys };
+      return { user, apiKeys, agentRuns };
     },
     ["user-agent-settings", userId],
     {
@@ -108,6 +128,44 @@ export async function getCurrentUserApplications(): Promise<Application[]> {
   }
 }
 
+function getCachedInterviewedApplicationIds(userId: string) {
+  return unstable_cache(
+    async () => {
+      const rows = await prisma.applicationStatusHistory
+        .findMany({
+          where: {
+            application: { UserId: userId },
+            toStatus: { in: ["Interview", "Offer"] },
+          },
+          select: { applicationId: true },
+          distinct: ["applicationId"],
+        })
+        .catch(() => []);
+      return rows.map((r) => r.applicationId);
+    },
+    ["user-interviewed-app-ids", userId],
+    {
+      revalidate: QUERY_REVALIDATE_SECONDS,
+      tags: [applicationsTag(userId)],
+    },
+  )();
+}
+
+export async function getCurrentUserInterviewedApplicationIds(): Promise<
+  string[]
+> {
+  const session = await getServerAuthSession();
+  const userId = session?.user?.id;
+  if (!userId) return [];
+
+  try {
+    return await getCachedInterviewedApplicationIds(userId);
+  } catch (error) {
+    console.error("Failed to fetch interviewed application IDs:", error);
+    return [];
+  }
+}
+
 export async function getCurrentUserContacts(): Promise<Contact[]> {
   const session = await getServerAuthSession();
   const userId = session?.user?.id;
@@ -126,7 +184,7 @@ export async function getCurrentUserAgentSettings() {
   const userId = session?.user?.id;
   if (!userId) return null;
 
-  const { user, apiKeys } = await getCachedRawAgentSettings(userId);
+  const { user, apiKeys, agentRuns } = await getCachedRawAgentSettings(userId);
 
   const decryptedGeminiKey = user?.geminiApiKeyEncrypted
     ? decryptSecret(user.geminiApiKeyEncrypted)
@@ -167,6 +225,11 @@ export async function getCurrentUserAgentSettings() {
       ...key,
       createdAt: new Date(key.createdAt),
       lastUsedAt: key.lastUsedAt ? new Date(key.lastUsedAt) : null,
+    })),
+    agentRuns: agentRuns.map((run) => ({
+      ...run,
+      startedAt: new Date(run.startedAt),
+      finishedAt: run.finishedAt ? new Date(run.finishedAt) : null,
     })),
   };
 }

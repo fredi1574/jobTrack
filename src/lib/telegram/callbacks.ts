@@ -9,6 +9,7 @@ import {
   type TelegramInlineButton,
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { recordStatusTransition } from "@/lib/status-history";
 import {
   DEFAULT_RESUME_PREFERENCES,
   formatSeniorityLabel,
@@ -342,6 +343,7 @@ async function handleJobAlertCallback(
       company: true,
       position: true,
       location: true,
+      status: true,
       url: true,
       resumeUrl: true,
     },
@@ -370,6 +372,7 @@ async function handleJobAlertCallback(
         lastStatusChangeDate: new Date(),
       },
     });
+    await recordStatusTransition(app.id, app.status, "Applied");
     revalidateTag(applicationsTag(userId));
 
     await answerTelegramCallbackQuery(callbackId, "✅ Marked as Applied!");
@@ -403,6 +406,7 @@ async function handleJobAlertCallback(
         lastStatusChangeDate: new Date(),
       },
     });
+    await recordStatusTransition(app.id, app.status, "To Apply");
     revalidateTag(applicationsTag(userId));
 
     await answerTelegramCallbackQuery(

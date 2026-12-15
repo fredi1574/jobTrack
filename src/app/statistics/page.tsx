@@ -1,6 +1,9 @@
 import StatisticsClient from "@/components/statistics/StatisticsClient";
 import { getServerAuthSession } from "@/lib/auth";
-import { getCurrentUserApplications } from "@/lib/data/queries";
+import {
+  getCurrentUserApplications,
+  getCurrentUserInterviewedApplicationIds,
+} from "@/lib/data/queries";
 import { redirect } from "next/navigation";
 
 export default async function Statistics() {
@@ -10,7 +13,15 @@ export default async function Statistics() {
     redirect("/login?callbackUrl=/statistics");
   }
 
-  const applications = await getCurrentUserApplications();
+  const [applications, interviewedIds] = await Promise.all([
+    getCurrentUserApplications(),
+    getCurrentUserInterviewedApplicationIds(),
+  ]);
 
-  return <StatisticsClient initialApplications={applications} />;
+  return (
+    <StatisticsClient
+      initialApplications={applications}
+      interviewedIds={interviewedIds}
+    />
+  );
 }

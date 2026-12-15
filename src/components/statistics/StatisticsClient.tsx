@@ -130,9 +130,15 @@ function buildTopCounts(
 
 export default function StatisticsClient({
   initialApplications,
+  interviewedIds = [],
 }: {
   initialApplications: PrismaApplication[];
+  interviewedIds?: string[];
 }) {
+  const interviewedIdSet = useMemo(
+    () => new Set(interviewedIds),
+    [interviewedIds],
+  );
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRangeFilter, setDateRangeFilter] = useState("all");
 
@@ -194,7 +200,12 @@ export default function StatisticsClient({
 
     const interviewCount = filteredApplications.filter((a) => {
       const s = a.status.toLowerCase();
-      return s === "interview" || s === "offer" || Boolean(a.interviewDate);
+      return (
+        s === "interview" ||
+        s === "offer" ||
+        Boolean(a.interviewDate) ||
+        interviewedIdSet.has(a.id)
+      );
     }).length;
 
     const offerCount = filteredApplications.filter(
@@ -224,7 +235,7 @@ export default function StatisticsClient({
       offerRate: pct(offerCount),
       avgSalary,
     };
-  }, [filteredApplications]);
+  }, [filteredApplications, interviewedIdSet]);
 
   const topPositions = useMemo(
     () => buildTopCounts(filteredApplications, (a) => a.position),

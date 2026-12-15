@@ -3,6 +3,7 @@ import { safeDeleteBlob } from "@/lib/blob";
 import { applicationsTag } from "@/lib/cache-tags";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { recordStatusTransition } from "@/lib/status-history";
 import { ensureUrlProtocol } from "@/lib/utils";
 import { applicationStatusSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
@@ -132,6 +133,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       where: { id: existing.id },
       data: updateData,
     });
+
+    if (data.status !== undefined && data.status !== existing.status) {
+      await recordStatusTransition(existing.id, existing.status, data.status);
+    }
 
     revalidateTag(applicationsTag(auth.userId));
 

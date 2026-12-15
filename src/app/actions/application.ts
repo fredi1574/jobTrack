@@ -13,6 +13,7 @@ import { ApplicationStatus } from "@/types/application";
 import { Prisma } from "@prisma/client";
 import { applicationsTag } from "@/lib/cache-tags";
 import { safeDeleteBlob } from "@/lib/blob";
+import { recordStatusTransition } from "@/lib/status-history";
 import { put } from "@vercel/blob";
 import { revalidatePath, revalidateTag } from "next/cache";
 
@@ -115,7 +116,7 @@ export async function createApplication(
   }
 
   try {
-    await prisma.application.create({
+    const created = await prisma.application.create({
       data: {
         company: parsed.data.company,
         position: parsed.data.position,
@@ -131,7 +132,9 @@ export async function createApplication(
           parsed.data.status === "Interview" ? parsed.data.interviewDate : null,
         User: { connect: { id: session.user.id } },
       },
+      select: { id: true },
     });
+    await recordStatusTransition(created.id, null, parsed.data.status);
   } catch (dbError) {
     console.error("Database error:", dbError);
     await safeDeleteBlob(resumeBlobUrl);
@@ -234,6 +237,14 @@ export async function updateApplication(
       data: updateData,
     });
 
+    if (existingApplication.status !== parsed.data.status) {
+      await recordStatusTransition(
+        existingApplication.id,
+        existingApplication.status,
+        parsed.data.status,
+      );
+    }
+
     if (newResumeBlobUrl && existingApplication.resumeUrl) {
       await safeDeleteBlob(existingApplication.resumeUrl);
     }
@@ -323,17 +334,27 @@ export async function updateApplicationStatus(
   }
 
   try {
-    const result = await prisma.application.updateMany({
+    const existing = await prisma.application.findFirst({
       where: { id, UserId: session.user.id },
-      data: { status: parsedStatus.data, lastStatusChangeDate: new Date() },
+      select: { id: true, status: true },
     });
 
-    if (result.count === 0) {
+    if (!existing) {
       return {
         success: false,
         error: "Application not found or permission denied.",
       };
     }
+
+    await prisma.application.update({
+      where: { id: existing.id },
+      data: { status: parsedStatus.data, lastStatusChangeDate: new Date() },
+    });
+    await recordStatusTransition(
+      existing.id,
+      existing.status,
+      parsedStatus.data,
+    );
 
     revalidateApplicationViews(session.user.id);
     return { success: true };

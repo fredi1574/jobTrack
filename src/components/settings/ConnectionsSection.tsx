@@ -2,6 +2,7 @@
 
 import {
   clearGeminiApiKey,
+  generateTelegramLinkToken,
   sendTestNotification,
   updateGeminiApiKey,
   updateNotificationSettings,
@@ -52,6 +53,7 @@ export function ConnectionsSection({
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
 
   const [isSavingNotif, startSaveNotif] = useTransition();
+  const [isLinkingTelegram, startLinkTelegram] = useTransition();
   const [isTestingNotif, startTestNotif] = useTransition();
   const [isSavingEmptyNotif, startSaveEmptyNotif] = useTransition();
   const [isSavingGemini, startSaveGemini] = useTransition();
@@ -68,6 +70,20 @@ export function ConnectionsSection({
         toast.success("Telegram settings saved.");
       } else {
         toast.error(res.error || "Failed to save Telegram settings.");
+      }
+    });
+  };
+
+  const handleOneClickTelegramLink = () => {
+    startLinkTelegram(async () => {
+      const res = await generateTelegramLinkToken();
+      if (res.success && res.deepLink) {
+        window.open(res.deepLink, "_blank", "noopener,noreferrer");
+        toast.success(
+          "Telegram opened! Tap Start in the bot, then refresh this page to see it connected.",
+        );
+      } else {
+        toast.error(res.error || "Could not create Telegram link.");
       }
     });
   };
@@ -173,6 +189,28 @@ export function ConnectionsSection({
             <code className="font-mono">TELEGRAM_BOT_TOKEN</code> to server
             environment variables.
           </p>
+        )}
+
+        {telegramBotConfigured && telegramBotUsername && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={isTelegramReady ? "outline" : "default"}
+              disabled={isLinkingTelegram}
+              onClick={handleOneClickTelegramLink}
+            >
+              <ExternalLink className="mr-1.5 size-3.5" />
+              {isLinkingTelegram
+                ? "Generating link..."
+                : isTelegramReady
+                  ? "Reconnect in 1 Click"
+                  : "Connect Telegram in 1 Click"}
+            </Button>
+            <span className="text-muted-foreground text-xs">
+              Opens @{telegramBotUsername} with a verified 15-minute link token.
+            </span>
+          </div>
         )}
 
         <form

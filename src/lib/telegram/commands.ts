@@ -418,6 +418,74 @@ export async function handleTelegramMessage(
   chatId: number,
   incomingText: string,
 ): Promise<boolean> {
+  // Handle 1-click verified deep-link: /start link_<token>
+  const linkMatch = /^\/start(?:@\w+)?\s+link_([a-f0-9]{16,128})$/i.exec(
+    incomingText,
+  );
+  if (linkMatch) {
+    const token = linkMatch[1];
+    const targetUser = await prisma.user.findUnique({
+      where: { telegramLinkToken: token },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        telegramLinkTokenExpiresAt: true,
+      },
+    });
+
+    if (
+      !targetUser ||
+      !targetUser.telegramLinkTokenExpiresAt ||
+      targetUser.telegramLinkTokenExpiresAt.getTime() < Date.now()
+    ) {
+      await sendTelegramDirectMessage(
+        chatId,
+        "⚠️ This connection link has expired or is invalid. Please click *Connect in 1 Click* again in JobTrack Settings.",
+      );
+      return true;
+    }
+
+    const chatIdStr = String(chatId);
+    const conflict = await prisma.user.findFirst({
+      where: {
+        telegramChatId: chatIdStr,
+        id: { not: targetUser.id },
+      },
+      select: { id: true },
+    });
+
+    if (conflict) {
+      await sendTelegramDirectMessage(
+        chatId,
+        "⚠️ This Telegram account is already linked to a different JobTrack user. Disconnect it there first, then try again.",
+      );
+      return true;
+    }
+
+    await prisma.user.update({
+      where: { id: targetUser.id },
+      data: {
+        telegramChatId: chatIdStr,
+        telegramLinkToken: null,
+        telegramLinkTokenExpiresAt: null,
+      },
+    });
+    revalidateTag(settingsTag(targetUser.id));
+
+    await sendTelegramDirectMessage(
+      chatId,
+      [
+        "*✅ Telegram Connected!*",
+        "",
+        `Your Telegram is now linked to your JobTrack account (${targetUser.name || targetUser.email}).`,
+        "",
+        "Try `/search` to run a job search right now, `/filters` to edit your criteria, `/minscore` to set your AI match threshold, or `/resume` to customize resume tailoring.",
+      ].join("\n"),
+    );
+    return true;
+  }
+
   if (incomingText.startsWith("/start") || incomingText.startsWith("/id")) {
     const appUrl =
       process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, "") ||

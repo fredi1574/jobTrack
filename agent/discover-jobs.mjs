@@ -19,6 +19,7 @@ import {
   dispatchRunnerJob,
   generateTailoredPdf,
   logApplicationToJobTrack,
+  recordRunnerAgentRun,
   sendEmptyRunNotification,
   sendJobAlertNotifications,
   sendRunnerEmptyRunNotification,
@@ -220,7 +221,12 @@ async function processUserDiscovery({
         });
       }
     }
-    return;
+    return {
+      totalRaw: filteredJobs.length,
+      freshCount: 0,
+      matchedCount: 0,
+      createdCount: 0,
+    };
   }
 
   const { matches: rankedMatches, allScored } = await scoreAndTailorCandidates(
@@ -340,6 +346,13 @@ async function processUserDiscovery({
       });
     }
   }
+
+  return {
+    totalRaw: filteredJobs.length,
+    freshCount: freshCandidates.length,
+    matchedCount: rankedMatches.length,
+    createdCount: createdJobs.length,
+  };
 }
 
 async function main() {
@@ -374,14 +387,16 @@ async function main() {
     const remotiveCache = new Map();
 
     let failedCount = 0;
+    const triggerType = TARGET_USER_ID ? "manual" : "scheduled";
     for (const user of users) {
+      const startedAt = new Date().toISOString();
       const overrideScore =
         RAW_MIN_FIT_SCORE_OVERRIDE !== "" &&
         Number.isFinite(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
           ? Math.round(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
           : user.minFitScore;
       try {
-        await processUserDiscovery({
+        const stats = await processUserDiscovery({
           userId: user.id,
           userLabel: user.name || user.id,
           masterResume: user.masterResume,
@@ -396,6 +411,20 @@ async function main() {
           scoredCache,
           mode: "runner",
         });
+        if (!DRY_RUN) {
+          await recordRunnerAgentRun(apiCtx, {
+            userId: user.id,
+            trigger: triggerType,
+            status: "completed",
+            totalRaw: stats?.totalRaw ?? 0,
+            freshCount: stats?.freshCount ?? 0,
+            matchedCount: stats?.matchedCount ?? 0,
+            createdCount: stats?.createdCount ?? 0,
+            minFitScore: overrideScore,
+            startedAt,
+            finishedAt: new Date().toISOString(),
+          });
+        }
       } catch (err) {
         failedCount += 1;
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -404,7 +433,18 @@ async function main() {
           errMsg,
         );
         if (!DRY_RUN) {
-          await sendRunnerErrorNotification(apiCtx, user.id, errMsg);
+          await Promise.all([
+            sendRunnerErrorNotification(apiCtx, user.id, errMsg),
+            recordRunnerAgentRun(apiCtx, {
+              userId: user.id,
+              trigger: triggerType,
+              status: "failed",
+              minFitScore: overrideScore,
+              errorMessage: errMsg.slice(0, 1000),
+              startedAt,
+              finishedAt: new Date().toISOString(),
+            }),
+          ]);
         }
       }
     }
