@@ -194,7 +194,7 @@ export default function StatisticsClient({
 
     const interviewCount = filteredApplications.filter((a) => {
       const s = a.status.toLowerCase();
-      return s === "interview" || s === "offer";
+      return s === "interview" || s === "offer" || Boolean(a.interviewDate);
     }).length;
 
     const offerCount = filteredApplications.filter(

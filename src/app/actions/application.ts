@@ -12,7 +12,8 @@ import { ActionResult } from "@/types/actions";
 import { ApplicationStatus } from "@/types/application";
 import { Prisma } from "@prisma/client";
 import { applicationsTag } from "@/lib/cache-tags";
-import { del, put } from "@vercel/blob";
+import { safeDeleteBlob } from "@/lib/blob";
+import { put } from "@vercel/blob";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 type FormState = ActionResult | undefined | null;
@@ -48,15 +49,6 @@ async function uploadResumeBlob(file: File): Promise<string> {
     access: "public",
   });
   return blob.url;
-}
-
-async function safeDeleteBlob(url: string | null | undefined) {
-  if (!url) return;
-  try {
-    await del(url);
-  } catch (error) {
-    console.error("Failed to delete blob file:", error);
-  }
 }
 
 function parseApplicationFormData(formData: FormData) {
@@ -274,16 +266,8 @@ export async function deleteApplication(
       };
     }
 
-    if (application.resumeUrl) {
-      try {
-        await del(application.resumeUrl);
-      } catch (blobError) {
-        console.error("Failed to delete blob file:", blobError);
-        return { success: false, error: "Failed to delete associated file." };
-      }
-    }
-
     await prisma.application.delete({ where: { id: application.id } });
+    await safeDeleteBlob(application.resumeUrl);
     revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {
@@ -311,19 +295,11 @@ export async function removeResume(
       };
     }
 
-    if (application.resumeUrl) {
-      try {
-        await del(application.resumeUrl);
-      } catch (blobError) {
-        console.error("Failed to delete blob file:", blobError);
-        return { success: false, error: "Failed to delete associated file." };
-      }
-    }
-
     await prisma.application.update({
       where: { id: application.id },
       data: { resumeUrl: null },
     });
+    await safeDeleteBlob(application.resumeUrl);
     revalidateApplicationViews(session.user.id);
     return { success: true };
   } catch (dbError) {

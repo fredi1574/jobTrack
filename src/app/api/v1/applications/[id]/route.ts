@@ -1,4 +1,5 @@
 import { authenticateAgentRequest } from "@/lib/api-auth";
+import { safeDeleteBlob } from "@/lib/blob";
 import { applicationsTag } from "@/lib/cache-tags";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
@@ -163,16 +164,22 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
 
   try {
-    const result = await prisma.application.deleteMany({
+    const existing = await prisma.application.findFirst({
       where: { id, UserId: auth.userId },
+      select: { id: true, resumeUrl: true },
     });
 
-    if (result.count === 0) {
+    if (!existing) {
       return NextResponse.json(
         { error: "Application not found." },
         { status: 404 },
       );
     }
+
+    await prisma.application.delete({
+      where: { id: existing.id },
+    });
+    await safeDeleteBlob(existing.resumeUrl);
 
     revalidateTag(applicationsTag(auth.userId));
     return NextResponse.json({ deleted: true, id });

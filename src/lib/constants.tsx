@@ -7,14 +7,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 
-export const POSSIBLE_APPLICATION_STATUSES = [
-  "To Apply",
-  "Applied",
-  "Assessment",
-  "Interview",
-  "Offer",
-  "Rejected",
-] as const;
+export { POSSIBLE_APPLICATION_STATUSES } from "@/lib/statuses";
 
 export const STATUS_COLORS: Record<string, string> = {
   "to apply":

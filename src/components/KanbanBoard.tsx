@@ -28,7 +28,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import DeleteApplicationModal from "./modal/DeleteApplicationModal";
 import EditApplicationModal from "./modal/EditApplicationModal";
@@ -56,10 +56,30 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
   const [optimisticStatuses, setOptimisticStatuses] = useState<
     Record<string, ApplicationStatus>
   >({});
+  const inFlightIdsRef = useRef<Set<string>>(new Set());
   const [editingApplication, setEditingApplication] =
     useState<PrismaApplication | null>(null);
   const [deletingApplication, setDeletingApplication] =
     useState<PrismaApplication | null>(null);
+
+  // Clear settled optimistic overrides once fresh server props arrive so
+  // subsequent edits (e.g. via EditApplicationModal) are never masked by stale state.
+  useEffect(() => {
+    setOptimisticStatuses((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.length === 0) return prev;
+      let changed = false;
+      const next: Record<string, ApplicationStatus> = {};
+      for (const id of keys) {
+        if (inFlightIdsRef.current.has(id)) {
+          next[id] = prev[id];
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [applications]);
 
   const moveApplicationToStatus = async (
     app: PrismaApplication,
@@ -68,10 +88,12 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
     const currentStatus = optimisticStatuses[app.id] ?? app.status;
     if (currentStatus === targetStatus) return;
 
+    inFlightIdsRef.current.add(app.id);
     setOptimisticStatuses((prev) => ({ ...prev, [app.id]: targetStatus }));
 
     try {
       const result = await updateApplicationStatus(app.id, targetStatus);
+      inFlightIdsRef.current.delete(app.id);
       if (result.success) {
         toast.success(`Moved ${app.company} to ${targetStatus}`);
         router.refresh();
@@ -84,6 +106,7 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
         toast.error(result.error || "Failed to move application.");
       }
     } catch {
+      inFlightIdsRef.current.delete(app.id);
       setOptimisticStatuses((prev) => {
         const next = { ...prev };
         delete next[app.id];

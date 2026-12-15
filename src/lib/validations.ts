@@ -1,4 +1,4 @@
-import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
+import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/statuses";
 import { z } from "zod";
 
 export const applicationStatusSchema = z.enum(POSSIBLE_APPLICATION_STATUSES);

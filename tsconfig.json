@@ -121,10 +121,7 @@
     "next-env.d.ts",
     ".next/types/**/*.ts",
     "**/*.ts",
-    "**/*.tsx",
-    "src/components/applicationItem/ApplicationAccordionItem.tsx",
-    "src/hooks/useSortableData.js",
-    "src/components/ThemeProvider.ts"
+    "**/*.tsx"
   ],
   "exclude": ["node_modules"]
 }
