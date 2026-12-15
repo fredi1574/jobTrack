@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ContactForm } from "@/types/contact";
+import { ApplicationLinkOption, ContactForm } from "@/types/contact";
 import { Contact } from "@prisma/client";
 import { useState } from "react";
 
@@ -18,6 +18,7 @@ interface EditContactModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isPending?: boolean;
+  applicationOptions?: ApplicationLinkOption[];
 }
 
 export default function EditContactModal({
@@ -26,6 +27,7 @@ export default function EditContactModal({
   open,
   onOpenChange,
   isPending = false,
+  applicationOptions = [],
 }: EditContactModalProps) {
   const [name, setName] = useState(contact.name);
   const [email, setEmail] = useState(contact.email || "");
@@ -33,10 +35,21 @@ export default function EditContactModal({
   const [notes, setNotes] = useState(contact.notes || "");
   const [company, setCompany] = useState(contact.company || "");
   const [position, setPosition] = useState(contact.position || "");
+  const [applicationId, setApplicationId] = useState(
+    contact.applicationId || "",
+  );
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    onEditContact(contact.id, { name, email, phone, notes, company, position });
+    onEditContact(contact.id, {
+      name,
+      email,
+      phone,
+      notes,
+      company,
+      position,
+      applicationId: applicationId || null,
+    });
   };
 
   return (
@@ -118,6 +131,29 @@ export default function EditContactModal({
               placeholder="Software Engineer"
             />
           </div>
+          {applicationOptions.length > 0 && (
+            <div>
+              <label
+                htmlFor="edit-contact-application"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Linked Application (optional)
+              </label>
+              <select
+                id="edit-contact-application"
+                value={applicationId}
+                onChange={(e) => setApplicationId(e.target.value)}
+                className="border-input bg-background focus-visible:ring-ring mt-1 flex h-9 w-full rounded-md border px-3 py-1 text-sm focus-visible:ring-1 focus-visible:outline-none"
+              >
+                <option value="">None</option>
+                {applicationOptions.map((app) => (
+                  <option key={app.id} value={app.id}>
+                    {app.company} — {app.position}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label
               htmlFor="edit-contact-notes"

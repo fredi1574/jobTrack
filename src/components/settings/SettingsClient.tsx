@@ -203,6 +203,7 @@ export default function SettingsClient({
           preferences={preferences}
           savedChatId={savedChatId}
           initialMinFitScore={initialSettings.agentMinFitScore}
+          initialCurrency={initialSettings.currency}
           agentRuns={initialSettings.agentRuns}
           onPreferencesUpdated={setPreferences}
         />

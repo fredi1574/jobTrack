@@ -2,12 +2,16 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import {
   BarChart,
+  Bot,
   Calendar,
   CalendarCheck,
   Columns3,
+  FileText,
   ListChecks,
   PieChart,
   Route,
+  Send,
+  Sparkles,
   Upload,
 } from "lucide-react";
 import Link from "next/link";
@@ -152,6 +156,134 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+
+        {/* AI Discovery → Tailor PDF → 1-Tap Telegram Showcase */}
+        <section className="mt-14 w-full sm:mt-20">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="bg-primary/10 text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
+              <Sparkles className="size-3.5" /> Autonomous AI Job Agent
+            </span>
+            <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+              Discover, tailor, and apply in one tap
+            </h2>
+            <p className="text-muted-foreground mt-2 text-sm">
+              Connect your free Google Gemini key and Telegram once. JobTrack
+              scans top tech boards twice a day, tailors a 1-page ATS PDF for
+              each match, and pings your phone.
+            </p>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.15fr_1fr]">
+            {/* 3-Step Flow */}
+            <div className="space-y-3 text-left">
+              {[
+                {
+                  step: "01",
+                  icon: Bot,
+                  title: "Multi-Board AI Discovery",
+                  desc: "Scrapes Greenhouse, Lever, Ashby, SmartRecruiters, LinkedIn, Remotive & Israeli tech boards and scores every role 0–100 against your master resume.",
+                },
+                {
+                  step: "02",
+                  icon: FileText,
+                  title: "Instant Tailored 1-Page PDF",
+                  desc: "Selects the best resume track (DevOps, Full-Stack, Backend, or Frontend), tailors your summary strictly from verified facts, and attaches a ready-to-send PDF.",
+                },
+                {
+                  step: "03",
+                  icon: Send,
+                  title: "1-Tap Telegram Triage",
+                  desc: "Tap Mark Applied, Save for Later, or Skip right from Telegram — your dashboard, Kanban board, and statistics stay automatically synced.",
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.step}
+                    className="bg-card/85 border-border/70 flex items-start gap-3.5 rounded-xl border p-4 shadow-xs backdrop-blur-md"
+                  >
+                    <div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+                      <Icon className="size-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-primary font-mono text-[11px] font-semibold">
+                          {item.step}
+                        </span>
+                        <h3 className="text-sm font-semibold">{item.title}</h3>
+                      </div>
+                      <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Realistic Telegram Alert Mockup */}
+            <div className="border-border/80 bg-card/90 mx-auto w-full max-w-md overflow-hidden rounded-2xl border shadow-xl backdrop-blur-xl">
+              <div className="bg-muted/60 border-border/70 flex items-center justify-between border-b px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-full text-xs font-bold">
+                    JT
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs font-semibold">JobTrack Alerts Bot</p>
+                    <p className="text-muted-foreground text-[10px]">
+                      bot · instant match alert
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  92/100 Match
+                </span>
+              </div>
+
+              <div className="space-y-3 p-4 text-left text-xs">
+                <div className="bg-muted/50 border-border/60 space-y-1.5 rounded-xl border p-3.5">
+                  <p className="font-semibold">
+                    Monday.com — Junior Full-Stack Engineer
+                  </p>
+                  <p className="text-muted-foreground">
+                    📍 Tel Aviv, Israel (Hybrid)
+                  </p>
+                  <p className="text-muted-foreground">
+                    🎯 Match: <strong className="text-foreground">92/100</strong>{" "}
+                    (FULLSTACK)
+                  </p>
+                  <p className="text-muted-foreground pt-1 leading-relaxed">
+                    Strong match on React, TypeScript, Node.js, and Docker CI/CD
+                    projects from your verified master resume.
+                  </p>
+                </div>
+
+                {/* Inline Telegram Keyboard Mockup */}
+                <div className="space-y-1.5 font-medium">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="bg-primary/10 text-primary border-primary/20 rounded-lg border py-1.5 text-center text-[11px]">
+                      🔗 Open Job
+                    </div>
+                    <div className="bg-primary/10 text-primary border-primary/20 rounded-lg border py-1.5 text-center text-[11px]">
+                      📄 Tailored CV
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="bg-emerald-500/12 border-emerald-500/25 rounded-lg border py-1.5 text-center text-[11px] text-emerald-700 dark:text-emerald-300">
+                      ✅ Applied
+                    </div>
+                    <div className="bg-muted border-border rounded-lg border py-1.5 text-center text-[11px]">
+                      📌 Save
+                    </div>
+                    <div className="bg-rose-500/10 border-rose-500/20 rounded-lg border py-1.5 text-center text-[11px] text-rose-700 dark:text-rose-300">
+                      ❌ Skip
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
         {/* Why Use JobTrack */}
         <section className="mt-14 w-full text-center sm:mt-20">

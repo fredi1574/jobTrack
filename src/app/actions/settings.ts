@@ -3,6 +3,7 @@
 import { hashApiKey } from "@/lib/api-auth";
 import { getServerAuthSession } from "@/lib/auth";
 import { encryptSecret, maskApiKey } from "@/lib/crypto";
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@/lib/currency";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import {
@@ -396,5 +397,32 @@ export async function updateMasterResumeJson(jsonText: string) {
   } catch (error) {
     console.error("Failed to save master resume:", error);
     return { success: false as const, error: "Failed to save master resume." };
+  }
+}
+
+export async function updateCurrency(rawCurrency: string) {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  const upper = rawCurrency.trim().toUpperCase();
+  if (!SUPPORTED_CURRENCIES.includes(upper as CurrencyCode)) {
+    return { success: false as const, error: "Unsupported currency." };
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: { currency: upper },
+    });
+    revalidateTag(settingsTag(session.user.id));
+    revalidatePath("/");
+    revalidatePath("/statistics");
+    revalidatePath("/settings");
+    return { success: true as const, currency: upper as CurrencyCode };
+  } catch (error) {
+    console.error("Failed to update currency:", error);
+    return { success: false as const, error: "Failed to save currency." };
   }
 }

@@ -10,10 +10,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  getMatchScoreBadgeClass,
+  parseAgentMatchMeta,
+} from "@/lib/agent-match";
+import {
   POSSIBLE_APPLICATION_STATUSES,
   STATUS_COLORS,
   STATUS_ICONS,
 } from "@/lib/constants";
+import { formatSalary, type CurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { ApplicationStatus } from "@/types/application";
 import { Application as PrismaApplication } from "@prisma/client";
@@ -22,20 +27,36 @@ import {
   Calendar,
   Check,
   ExternalLink,
+  FileText,
   MapPin,
   Pencil,
   Pin,
+  Plus,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import ApplicationDetailSheet from "./ApplicationDetailSheet";
+import CompanyAvatar from "./CompanyAvatar";
+import AddApplicationModal from "./modal/AddApplicationModal";
 import DeleteApplicationModal from "./modal/DeleteApplicationModal";
 import EditApplicationModal from "./modal/EditApplicationModal";
 
 interface KanbanBoardProps {
   applications: PrismaApplication[];
+  currency?: CurrencyCode;
 }
+
+const COLUMN_TOP_ACCENT: Record<string, string> = {
+  "to apply": "border-t-indigo-500/70",
+  applied: "border-t-sky-500/70",
+  assessment: "border-t-amber-500/70",
+  interview: "border-t-violet-500/70",
+  offer: "border-t-emerald-500/70",
+  rejected: "border-t-rose-500/70",
+};
 
 function formatUtcShortDate(dateInput: Date | string | null): string {
   if (!dateInput) return "";
@@ -46,7 +67,10 @@ function formatUtcShortDate(dateInput: Date | string | null): string {
   return `${day}/${month}`;
 }
 
-export default function KanbanBoard({ applications }: KanbanBoardProps) {
+export default function KanbanBoard({
+  applications,
+  currency = "ILS",
+}: KanbanBoardProps) {
   const router = useRouter();
   const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [activeMobileStatus, setActiveMobileStatus] =
@@ -57,6 +81,9 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
     Record<string, ApplicationStatus>
   >({});
   const inFlightIdsRef = useRef<Set<string>>(new Set());
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [viewingApplication, setViewingApplication] =
+    useState<PrismaApplication | null>(null);
   const [editingApplication, setEditingApplication] =
     useState<PrismaApplication | null>(null);
   const [deletingApplication, setDeletingApplication] =
@@ -208,12 +235,13 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                 handleDrop(status);
               }}
               className={cn(
-                "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border p-3 transition-colors md:min-h-[380px] md:w-auto md:max-w-none",
+                "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border border-t-2 p-3 transition-colors md:min-h-[380px] md:w-auto md:max-w-none",
+                COLUMN_TOP_ACCENT[status.toLowerCase()],
                 isOver && "border-primary bg-primary/5 ring-primary/20 ring-2",
               )}
             >
-              {/* Column Header */}
-              <div className="mb-3 flex items-center justify-between px-1">
+              {/* Sticky Column Header */}
+              <div className="bg-muted/40 sticky top-0 z-10 mb-3 flex items-center justify-between px-1 py-0.5 backdrop-blur-xs">
                 <div
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
@@ -223,9 +251,22 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                   {STATUS_ICONS[status.toLowerCase()]}
                   <span>{status}</span>
                 </div>
-                <span className="bg-background text-muted-foreground rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums">
-                  {columnApps.length}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {status === "To Apply" && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAddOpen(true)}
+                      title="Quick add application"
+                      aria-label="Quick add application"
+                      className="text-muted-foreground hover:bg-background hover:text-foreground flex size-6 cursor-pointer items-center justify-center rounded-full border border-transparent transition-colors hover:border-border"
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                  )}
+                  <span className="bg-background text-muted-foreground rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums">
+                    {columnApps.length}
+                  </span>
+                </div>
               </div>
 
               {/* Cards */}
@@ -244,40 +285,53 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                     const currentStatus =
                       optimisticStatuses[app.id] ??
                       (app.status as ApplicationStatus);
+                    const matchMeta = parseAgentMatchMeta(app.notes);
                     return (
                       <div
                         key={app.id}
                         draggable
+                        onClick={() => setViewingApplication(app)}
                         onDragStart={() => setDraggedId(app.id)}
                         onDragEnd={() => {
                           setDraggedId(null);
                           setDragOverStatus(null);
                         }}
                         className={cn(
-                          "bg-card border-border/80 group rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm md:cursor-grab md:active:cursor-grabbing",
+                          "bg-card border-border/80 group cursor-pointer rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm md:cursor-grab md:active:cursor-grabbing",
                           draggedId === app.id && "opacity-50",
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className="truncate text-sm font-semibold"
-                              title={app.company}
-                            >
-                              {app.company}
-                            </p>
-                            <p
-                              className="text-muted-foreground truncate text-xs"
-                              title={app.position}
-                            >
-                              {app.position}
-                            </p>
+                          <div className="flex min-w-0 flex-1 items-start gap-2">
+                            <CompanyAvatar
+                              company={app.company}
+                              url={app.url}
+                              size="sm"
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="truncate text-sm font-semibold"
+                                title={app.company}
+                              >
+                                {app.company}
+                              </p>
+                              <p
+                                className="text-muted-foreground truncate text-xs"
+                                title={app.position}
+                              >
+                                {app.position}
+                              </p>
+                            </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => handlePin(app)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePin(app);
+                            }}
                             aria-label={app.pinned ? "Unpin" : "Pin"}
-                            className="text-muted-foreground hover:text-primary -mt-1 -mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md"
+                            className="text-muted-foreground hover:text-primary -mt-1 -mr-1 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md"
                           >
                             <Pin
                               className={cn(
@@ -289,7 +343,21 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                           </button>
                         </div>
 
-                        <div className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                        {matchMeta && (
+                          <div className="mt-2">
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                getMatchScoreBadgeClass(matchMeta.score),
+                              )}
+                            >
+                              <Sparkles className="size-2.5" />
+                              {matchMeta.score}% fit
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                           {app.location && (
                             <span className="inline-flex max-w-[150px] items-center gap-1 truncate">
                               <MapPin className="size-3 shrink-0" />
@@ -306,11 +374,14 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
 
                         {app.salary && (
                           <p className="text-foreground/80 mt-1.5 text-xs font-medium tabular-nums">
-                            ₪{app.salary.toLocaleString("en-IL")}
+                            {formatSalary(app.salary, currency)}
                           </p>
                         )}
 
-                        <div className="border-border/60 mt-2.5 flex items-center justify-between gap-1 border-t pt-2">
+                        <div
+                          className="border-border/60 mt-2.5 flex items-center justify-between gap-1 border-t pt-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {/* Touch-friendly quick move status dropdown */}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -348,6 +419,18 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
                           </DropdownMenu>
 
                           <div className="flex items-center gap-0.5">
+                            {app.resumeUrl && (
+                              <a
+                                href={app.resumeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Open Tailored CV PDF"
+                                aria-label="Open Tailored CV"
+                                className="text-muted-foreground hover:text-primary hover:bg-accent flex size-7 items-center justify-center rounded-md transition-colors"
+                              >
+                                <FileText className="size-3.5" />
+                              </a>
+                            )}
                             {app.url && (
                               <a
                                 href={app.url}
@@ -386,6 +469,24 @@ export default function KanbanBoard({ applications }: KanbanBoardProps) {
           );
         })}
       </div>
+
+      <ApplicationDetailSheet
+        application={
+          viewingApplication
+            ? (applications.find((a) => a.id === viewingApplication.id) ??
+              viewingApplication)
+            : null
+        }
+        currency={currency}
+        onClose={() => setViewingApplication(null)}
+        onEdit={(app) => setEditingApplication(app)}
+        onDelete={(app) => setDeletingApplication(app)}
+      />
+
+      <AddApplicationModal
+        isOpen={isAddOpen}
+        onClose={() => setIsAddOpen(false)}
+      />
 
       <EditApplicationModal
         isOpen={editingApplication !== null}

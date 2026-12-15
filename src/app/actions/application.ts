@@ -428,3 +428,158 @@ export async function resetLastStatusChangeDate(
     };
   }
 }
+
+export async function bulkUpdateApplicationStatus(
+  ids: string[],
+  status: ApplicationStatus,
+): Promise<{ success: boolean; updatedCount?: number; error?: string }> {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const parsedStatus = applicationStatusSchema.safeParse(status);
+  if (!parsedStatus.success) {
+    return { success: false, error: "Invalid application status." };
+  }
+
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean))).slice(0, 200);
+  if (uniqueIds.length === 0) {
+    return { success: false, error: "No applications selected." };
+  }
+
+  try {
+    const existing = await prisma.application.findMany({
+      where: { id: { in: uniqueIds }, UserId: session.user.id },
+      select: { id: true, status: true },
+    });
+
+    if (existing.length === 0) {
+      return { success: false, error: "No matching applications found." };
+    }
+
+    const now = new Date();
+    const targetIds = existing.map((a) => a.id);
+
+    await prisma.application.updateMany({
+      where: { id: { in: targetIds }, UserId: session.user.id },
+      data: { status: parsedStatus.data, lastStatusChangeDate: now },
+    });
+
+    const transitions = existing
+      .filter((a) => a.status !== parsedStatus.data)
+      .map((a) => ({
+        applicationId: a.id,
+        fromStatus: a.status,
+        toStatus: parsedStatus.data,
+        changedAt: now,
+      }));
+
+    if (transitions.length > 0) {
+      await prisma.applicationStatusHistory
+        .createMany({ data: transitions })
+        .catch(() => {});
+    }
+
+    revalidateApplicationViews(session.user.id);
+    return { success: true, updatedCount: existing.length };
+  } catch (dbError) {
+    console.error("Database error during bulkUpdateApplicationStatus:", dbError);
+    return { success: false, error: "Failed to update selected applications." };
+  }
+}
+
+export async function bulkDeleteApplications(
+  ids: string[],
+): Promise<{ success: boolean; deletedCount?: number; error?: string }> {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean))).slice(0, 200);
+  if (uniqueIds.length === 0) {
+    return { success: false, error: "No applications selected." };
+  }
+
+  try {
+    const existing = await prisma.application.findMany({
+      where: { id: { in: uniqueIds }, UserId: session.user.id },
+      select: { id: true, resumeUrl: true },
+    });
+
+    if (existing.length === 0) {
+      return { success: false, error: "No matching applications found." };
+    }
+
+    await prisma.application.deleteMany({
+      where: {
+        id: { in: existing.map((a) => a.id) },
+        UserId: session.user.id,
+      },
+    });
+
+    await Promise.all(existing.map((a) => safeDeleteBlob(a.resumeUrl)));
+
+    revalidateApplicationViews(session.user.id);
+    return { success: true, deletedCount: existing.length };
+  } catch (dbError) {
+    console.error("Database error during bulkDeleteApplications:", dbError);
+    return { success: false, error: "Failed to delete selected applications." };
+  }
+}
+
+export async function getApplicationDetails(id: string) {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  try {
+    const app = await prisma.application.findFirst({
+      where: { id, UserId: session.user.id },
+      select: { id: true, company: true },
+    });
+
+    if (!app) {
+      return { success: false as const, error: "Application not found." };
+    }
+
+    const [statusHistory, contacts] = await Promise.all([
+      prisma.applicationStatusHistory
+        .findMany({
+          where: { applicationId: app.id },
+          orderBy: { changedAt: "desc" },
+          take: 25,
+        })
+        .catch(() => []),
+      prisma.contact.findMany({
+        where: {
+          userId: session.user.id,
+          OR: [
+            { applicationId: app.id },
+            { company: { equals: app.company, mode: "insensitive" } },
+          ],
+        },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+    return {
+      success: true as const,
+      statusHistory: statusHistory.map((h) => ({
+        id: h.id,
+        fromStatus: h.fromStatus,
+        toStatus: h.toStatus,
+        changedAt: h.changedAt.toISOString(),
+      })),
+      contacts,
+    };
+  } catch (error) {
+    console.error("Failed to fetch application details:", error);
+    return {
+      success: false as const,
+      error: "Failed to load application details.",
+    };
+  }
+}

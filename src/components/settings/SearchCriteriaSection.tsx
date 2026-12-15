@@ -1,12 +1,18 @@
 "use client";
 
 import {
+  updateCurrency,
   updateNotificationSettings,
   updateResumePreferences,
 } from "@/app/actions/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  CURRENCY_META,
+  SUPPORTED_CURRENCIES,
+  type CurrencyCode,
+} from "@/lib/currency";
 import {
   formatSeniorityLabel,
   formatWorkModeLabel,
@@ -27,6 +33,7 @@ interface SearchCriteriaSectionProps {
   preferences: ResumePreferences;
   savedChatId: string;
   initialMinFitScore: number;
+  initialCurrency: CurrencyCode;
   agentRuns: AgentRunItem[];
   onPreferencesUpdated: (next: ResumePreferences) => void;
 }
@@ -35,9 +42,12 @@ export function SearchCriteriaSection({
   preferences,
   savedChatId,
   initialMinFitScore,
+  initialCurrency,
   agentRuns,
   onPreferencesUpdated,
 }: SearchCriteriaSectionProps) {
+  const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
+  const [isSavingCurrency, startSaveCurrency] = useTransition();
   const [agentMinFitScore, setAgentMinFitScore] = useState(
     String(initialMinFitScore),
   );
@@ -124,6 +134,19 @@ export function SearchCriteriaSection({
             (!scoreRes.success && scoreRes.error) ||
             "Failed to save search criteria.",
         );
+      }
+    });
+  };
+
+  const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
+    setCurrency(nextCurrency);
+    startSaveCurrency(async () => {
+      const res = await updateCurrency(nextCurrency);
+      if (res.success) {
+        toast.success(`Display currency set to ${nextCurrency}.`);
+      } else {
+        setCurrency(currency);
+        toast.error(res.error || "Failed to update currency.");
       }
     });
   };
@@ -310,6 +333,25 @@ export function SearchCriteriaSection({
           {isSaving ? "Saving..." : "Save changes"}
         </Button>
       </div>
+
+      <SettingRow
+        title="Salary currency"
+        description="Used to format salaries across your Dashboard, Kanban board, and Statistics."
+      >
+        <select
+          id="salaryCurrency"
+          value={currency}
+          disabled={isSavingCurrency}
+          onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+          className="border-input bg-background focus-visible:ring-ring flex h-9 w-full max-w-xs rounded-md border px-3 py-1 text-sm focus-visible:ring-1 focus-visible:outline-none"
+        >
+          {SUPPORTED_CURRENCIES.map((code) => (
+            <option key={code} value={code}>
+              {CURRENCY_META[code].label}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
 
       <SettingRow
         title="Recent agent runs"

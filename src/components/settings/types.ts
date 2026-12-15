@@ -1,3 +1,4 @@
+import type { CurrencyCode } from "@/lib/currency";
 import type { ResumePreferences } from "@/lib/resume-preferences";
 
 export interface ApiKeyItem {
@@ -24,6 +25,7 @@ export interface AgentRunItem {
 
 export interface InitialSettings {
   telegramChatId: string;
+  currency: CurrencyCode;
   agentMinFitScore: number;
   resumePreferences: ResumePreferences;
   hasGeminiApiKey: boolean;

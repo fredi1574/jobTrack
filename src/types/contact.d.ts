@@ -5,4 +5,11 @@ export type ContactForm = {
   notes?: string;
   company?: string;
   position?: string;
+  applicationId?: string | null;
+};
+
+export type ApplicationLinkOption = {
+  id: string;
+  company: string;
+  position: string;
 };

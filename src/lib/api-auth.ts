@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -57,6 +58,14 @@ export async function authenticateAgentRequest(
           data: { lastUsedAt: new Date() },
         })
         .catch(() => {});
+
+      const rl = await checkRateLimit(`api-v1:${dbKey.userId}`, {
+        limit: 120,
+        windowMs: 60 * 1000,
+      });
+      if (!rl.allowed) {
+        return { ok: false, response: rateLimitResponse(rl.retryAfterSeconds) };
+      }
 
       return { ok: true, userId: dbKey.userId };
     }

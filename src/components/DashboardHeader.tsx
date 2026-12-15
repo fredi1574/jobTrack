@@ -113,6 +113,18 @@ export default function DashboardHeader({
           </Button>
         </div>
 
+        <DrawerTrigger asChild>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5">
+            <Calendar className="size-3.5" />
+            <span>Schedule</span>
+            {scheduleAlertCount > 0 && (
+              <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums">
+                {scheduleAlertCount}
+              </span>
+            )}
+          </Button>
+        </DrawerTrigger>
+
         <ImportApplicationModal />
         <ExportCSVButton data={dataForCsv} />
         <AddApplication />

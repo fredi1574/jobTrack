@@ -2,6 +2,7 @@ import { getServerAuthSession } from "@/lib/auth";
 import { settingsTag } from "@/lib/cache-tags";
 import { decryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { Prisma } from "@prisma/client";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
@@ -12,6 +13,14 @@ export async function POST(request: NextRequest) {
   const session = await getServerAuthSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = await checkRateLimit(`parse-resume:${session.user.id}`, {
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSeconds);
   }
 
   const user = await prisma.user.findUnique({

@@ -1,6 +1,9 @@
 import Contacts from "@/components/contacts/Contacts";
 import { getServerAuthSession } from "@/lib/auth";
-import { getCurrentUserContacts } from "@/lib/data/queries";
+import {
+  getCurrentUserApplications,
+  getCurrentUserContacts,
+} from "@/lib/data/queries";
 import { redirect } from "next/navigation";
 
 export default async function ContactsPage() {
@@ -9,7 +12,21 @@ export default async function ContactsPage() {
     redirect("/login?callbackUrl=/contacts");
   }
 
-  const contacts = await getCurrentUserContacts();
+  const [contacts, applications] = await Promise.all([
+    getCurrentUserContacts(),
+    getCurrentUserApplications(),
+  ]);
 
-  return <Contacts initialContacts={contacts} />;
+  const applicationOptions = applications.map((app) => ({
+    id: app.id,
+    company: app.company,
+    position: app.position,
+  }));
+
+  return (
+    <Contacts
+      initialContacts={contacts}
+      applicationOptions={applicationOptions}
+    />
+  );
 }

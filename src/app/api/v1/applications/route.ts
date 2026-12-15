@@ -1,5 +1,6 @@
 import { authenticateAgentRequest } from "@/lib/api-auth";
 import { applicationsTag } from "@/lib/cache-tags";
+import { formatSalary } from "@/lib/currency";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { ensureUrlProtocol } from "@/lib/utils";
@@ -174,10 +175,16 @@ export async function POST(request: NextRequest) {
 
     let notification = null;
     if (data.notify) {
+      const user = data.salary
+        ? await prisma.user.findUnique({
+            where: { id: auth.userId },
+            select: { currency: true },
+          })
+        : null;
       notification = await sendPhoneNotification(
         {
           title: `JobTrack: ${data.status} — ${data.company}`,
-          message: `${data.position} (${data.location})${data.salary ? ` • ₪${data.salary.toLocaleString("en-IL")}` : ""}`,
+          message: `${data.position} (${data.location})${data.salary ? ` • ${formatSalary(data.salary, user?.currency)}` : ""}`,
           url: sanitizedUrl,
         },
         auth.userId,

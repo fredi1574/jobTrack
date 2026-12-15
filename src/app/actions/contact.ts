@@ -22,6 +22,15 @@ export async function addContact(contact: ContactForm) {
   }
 
   try {
+    let linkedApplicationId: string | null = null;
+    if (parsed.data.applicationId) {
+      const app = await prisma.application.findFirst({
+        where: { id: parsed.data.applicationId, UserId: session.user.id },
+        select: { id: true },
+      });
+      if (app) linkedApplicationId = app.id;
+    }
+
     const newContact = await prisma.contact.create({
       data: {
         name: parsed.data.name,
@@ -30,6 +39,7 @@ export async function addContact(contact: ContactForm) {
         notes: parsed.data.notes || null,
         company: parsed.data.company || null,
         position: parsed.data.position || null,
+        applicationId: linkedApplicationId,
         userId: session.user.id,
       },
     });
@@ -69,6 +79,15 @@ export async function updateContact(id: string, contact: ContactForm) {
       };
     }
 
+    let linkedApplicationId: string | null = null;
+    if (parsed.data.applicationId) {
+      const app = await prisma.application.findFirst({
+        where: { id: parsed.data.applicationId, UserId: session.user.id },
+        select: { id: true },
+      });
+      if (app) linkedApplicationId = app.id;
+    }
+
     const updatedContact = await prisma.contact.update({
       where: { id: existing.id },
       data: {
@@ -78,6 +97,7 @@ export async function updateContact(id: string, contact: ContactForm) {
         notes: parsed.data.notes || null,
         company: parsed.data.company || null,
         position: parsed.data.position || null,
+        applicationId: linkedApplicationId,
       },
     });
     revalidateTag(contactsTag(session.user.id));

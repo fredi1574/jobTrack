@@ -81,6 +81,7 @@ export const contactSchema = z.object({
   notes: z.string().trim().max(5000).optional().or(z.literal("")),
   company: z.string().trim().max(200).optional().or(z.literal("")),
   position: z.string().trim().max(200).optional().or(z.literal("")),
+  applicationId: z.string().trim().max(100).optional().nullable().or(z.literal("")),
 });
 
 export const registerSchema = z.object({

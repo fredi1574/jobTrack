@@ -1,4 +1,9 @@
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitResponse,
+} from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validations";
 import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
@@ -20,6 +25,15 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const ip = getClientIp(req);
+  const rl = await checkRateLimit(`register:${ip}`, {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSeconds);
+  }
+
   try {
     let body: unknown;
     try {

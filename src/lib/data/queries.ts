@@ -7,6 +7,7 @@ import {
   settingsTag,
 } from "@/lib/cache-tags";
 import { decryptSecret, maskApiKey } from "@/lib/crypto";
+import { normalizeCurrency, type CurrencyCode } from "@/lib/currency";
 import { isManualJobSearchConfigured } from "@/lib/job-search-trigger";
 import { prisma } from "@/lib/prisma";
 import { normalizeResumePreferences } from "@/lib/resume-preferences";
@@ -66,6 +67,7 @@ function getCachedRawAgentSettings(userId: string) {
           where: { id: userId },
           select: {
             telegramChatId: true,
+            currency: true,
             agentMinFitScore: true,
             resumePreferences: true,
             geminiApiKeyEncrypted: true,
@@ -179,6 +181,19 @@ export async function getCurrentUserContacts(): Promise<Contact[]> {
   }
 }
 
+export async function getCurrentUserCurrency(): Promise<CurrencyCode> {
+  const session = await getServerAuthSession();
+  const userId = session?.user?.id;
+  if (!userId) return "ILS";
+
+  try {
+    const { user } = await getCachedRawAgentSettings(userId);
+    return normalizeCurrency(user?.currency);
+  } catch {
+    return "ILS";
+  }
+}
+
 export async function getCurrentUserAgentSettings() {
   const session = await getServerAuthSession();
   const userId = session?.user?.id;
@@ -206,6 +221,7 @@ export async function getCurrentUserAgentSettings() {
 
   return {
     telegramChatId: user?.telegramChatId ?? "",
+    currency: normalizeCurrency(user?.currency),
     agentMinFitScore: user?.agentMinFitScore ?? 70,
     resumePreferences: normalizeResumePreferences(user?.resumePreferences),
     hasGeminiApiKey: Boolean(decryptedGeminiKey),

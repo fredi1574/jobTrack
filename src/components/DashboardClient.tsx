@@ -1,27 +1,20 @@
 "use client";
-import { Button } from "@/components/ui/button";
+
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
   DrawerTitle,
-  DrawerTrigger,
 } from "@/components/ui/drawer";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSortableData } from "@/hooks/useSortableData";
+import type { CurrencyCode } from "@/lib/currency";
 import { prepareApplicationsForCsv } from "@/lib/csv.utils";
 import { getDaysSince } from "@/lib/date.utils";
 import { cn } from "@/lib/utils";
 import type { Application } from "@prisma/client";
-import {
-  Briefcase,
-  Calendar,
-  Handshake,
-  Hourglass,
-  MessagesSquare,
-} from "lucide-react";
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ApplicationList from "./ApplicationList";
 import DashboardHeader from "./DashboardHeader";
 import GlobalFilters from "./filters/GlobalFilters";
@@ -54,11 +47,14 @@ export interface FilterState {
 }
 
 const TERMINAL_STATUSES = new Set(["to apply", "rejected", "offer"]);
+const VIEW_MODE_STORAGE_KEY = "jobtrack:viewMode";
 
 export default function DashboardClient({
   initialApplications,
+  currency = "ILS",
 }: {
   initialApplications: Application[];
+  currency?: CurrencyCode;
 }) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
@@ -68,6 +64,27 @@ export default function DashboardClient({
     location: "",
     searchTerm: "",
   });
+
+  // Restore persisted viewMode (table vs kanban) on mount
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === "table" || saved === "kanban") {
+        setViewMode(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleViewModeChange = (mode: "table" | "kanban") => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const locations = useMemo(() => {
     const unique = new Set<string>();
@@ -82,14 +99,17 @@ export default function DashboardClient({
     let active = 0;
     let interviews = 0;
     let offers = 0;
+    let toApply = 0;
     for (const app of initialApplications) {
       const status = app.status.toLowerCase();
+      if (status === "to apply") toApply++;
       if (status === "applied" || status === "assessment") active++;
       if (status === "interview") interviews++;
       if (status === "offer") offers++;
     }
     return {
       total: initialApplications.length,
+      toApply,
       active,
       interviews,
       offers,
@@ -172,30 +192,30 @@ export default function DashboardClient({
     {
       label: "Total Applications",
       value: kpiCounts.total,
+      sub: `${kpiCounts.toApply} queued to apply`,
       filterKey: "",
-      icon: Briefcase,
-      accent: "text-primary bg-primary/10",
+      dotClass: "bg-primary",
     },
     {
       label: "In Progress",
       value: kpiCounts.active,
+      sub: "Applied & assessments",
       filterKey: "__active__",
-      icon: Hourglass,
-      accent: "text-sky-600 bg-sky-500/12 dark:text-sky-400",
+      dotClass: "bg-sky-500",
     },
     {
       label: "Interviews",
       value: kpiCounts.interviews,
+      sub: "Active interview rounds",
       filterKey: "Interview",
-      icon: MessagesSquare,
-      accent: "text-purple-600 bg-purple-500/12 dark:text-purple-400",
+      dotClass: "bg-violet-500",
     },
     {
       label: "Offers",
       value: kpiCounts.offers,
+      sub: "Offers received",
       filterKey: "Offer",
-      icon: Handshake,
-      accent: "text-emerald-600 bg-emerald-500/12 dark:text-emerald-400",
+      dotClass: "bg-emerald-500",
     },
   ];
 
@@ -206,22 +226,19 @@ export default function DashboardClient({
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
       >
-        <div className="container mx-auto max-w-7xl p-4 md:p-6 lg:p-8">
+        <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 md:px-10 md:py-10">
           <DashboardHeader
             dataForCsv={dataForCsv}
             viewMode={viewMode}
-            onViewModeChange={setViewMode}
+            onViewModeChange={handleViewModeChange}
             scheduleAlertCount={scheduleAlertCount}
           />
 
-          {/* Clickable 4-Card KPI Strip */}
-          <div className="mb-5 grid grid-cols-2 gap-2.5 sm:gap-3 md:mb-6 lg:grid-cols-4">
+          {/* Unified Hairline-Divided Hero KPI Strip (matching Statistics) */}
+          <div className="border-border/60 divide-border/60 bg-card grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border lg:grid-cols-4 lg:divide-y-0">
             {kpiCards.map((card) => {
-              const Icon = card.icon;
               const isSelected =
-                card.filterKey === ""
-                  ? filters.status === ""
-                  : filters.status === card.filterKey;
+                card.filterKey !== "" && filters.status === card.filterKey;
 
               return (
                 <button
@@ -229,28 +246,22 @@ export default function DashboardClient({
                   type="button"
                   onClick={() => handleKpiClick(card.filterKey)}
                   className={cn(
-                    "bg-card border-border/80 flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-4",
-                    isSelected &&
-                      card.filterKey !== "" &&
-                      "border-primary ring-primary/20 ring-2",
+                    "hover:bg-muted/40 cursor-pointer p-4 text-left transition-colors sm:p-5",
+                    isSelected && "bg-primary/5",
                   )}
                 >
-                  <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className={cn("size-1.5 rounded-full", card.dotClass)} />
                     <p className="text-muted-foreground truncate text-xs font-medium">
                       {card.label}
                     </p>
-                    <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">
-                      {card.value}
-                    </p>
                   </div>
-                  <div
-                    className={cn(
-                      "flex size-9 shrink-0 items-center justify-center rounded-lg sm:size-10",
-                      card.accent,
-                    )}
-                  >
-                    <Icon className="size-4 sm:size-5" />
-                  </div>
+                  <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+                    {card.value}
+                  </p>
+                  <p className="text-muted-foreground mt-1 truncate text-xs">
+                    {card.sub}
+                  </p>
                 </button>
               );
             })}
@@ -271,6 +282,7 @@ export default function DashboardClient({
           {viewMode === "table" ? (
             <ApplicationList
               applications={sortedApplications}
+              currency={currency}
               totalCount={initialApplications.length}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={handleClearFilters}
@@ -279,26 +291,11 @@ export default function DashboardClient({
               handleSort={handleSort}
             />
           ) : (
-            <KanbanBoard applications={sortedApplications} />
+            <KanbanBoard
+              applications={sortedApplications}
+              currency={currency}
+            />
           )}
-        </div>
-
-        {/* Desktop Floating Schedule Button with Badge */}
-        <div className="hidden md:block">
-          <DrawerTrigger asChild>
-            <Button
-              variant="secondary"
-              className="border-border fixed top-1/2 right-0 z-20 flex h-14 -translate-y-1/2 items-center gap-2 rounded-l-xl rounded-r-none border border-r-0 px-3.5 shadow-md"
-            >
-              <Calendar className="h-4 w-4" />
-              <span className="text-xs font-medium">Schedule</span>
-              {scheduleAlertCount > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums">
-                  {scheduleAlertCount}
-                </span>
-              )}
-            </Button>
-          </DrawerTrigger>
         </div>
 
         <DrawerContent className="flex max-h-[88dvh] flex-col pb-[env(safe-area-inset-bottom)] md:h-full md:max-h-none md:w-[390px] md:max-w-[390px] md:pb-0">

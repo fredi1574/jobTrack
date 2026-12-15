@@ -25,6 +25,7 @@ model User {
   telegramLinkToken          String?       @unique
   telegramLinkTokenExpiresAt DateTime?
   lastManualSearchAt         DateTime?
+  currency                   String        @default("ILS")
   agentMinFitScore           Int           @default(70)
   resumePreferences          Json?
   geminiApiKeyEncrypted      String?
@@ -70,6 +71,7 @@ model Application {
   interviewDate        DateTime?
   pinned               Boolean                    @default(false)
   statusHistory        ApplicationStatusHistory[]
+  contacts             Contact[]
 
   @@index([UserId])
   @@index([UserId, appliedAt])
@@ -107,17 +109,20 @@ model AgentRun {
 }
 
 model Contact {
-  id       String  @id @default(cuid())
-  name     String
-  email    String?
-  phone    String?
-  notes    String?
-  company  String?
-  position String?
-  User     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId   String
+  id            String       @id @default(cuid())
+  name          String
+  email         String?
+  phone         String?
+  notes         String?
+  company       String?
+  position      String?
+  User          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([applicationId])
 }
 
 model Account {

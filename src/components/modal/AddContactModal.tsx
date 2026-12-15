@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ContactForm } from "@/types/contact";
+import { ApplicationLinkOption, ContactForm } from "@/types/contact";
 import { useState } from "react";
 
 interface AddContactModalProps {
@@ -19,6 +19,7 @@ interface AddContactModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isPending?: boolean;
+  applicationOptions?: ApplicationLinkOption[];
 }
 
 export default function AddContactModal({
@@ -27,6 +28,7 @@ export default function AddContactModal({
   open,
   onOpenChange,
   isPending = false,
+  applicationOptions = [],
 }: AddContactModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,6 +36,15 @@ export default function AddContactModal({
   const [notes, setNotes] = useState("");
   const [company, setCompany] = useState("");
   const [position, setPosition] = useState("");
+  const [applicationId, setApplicationId] = useState("");
+
+  const handleApplicationSelect = (nextId: string) => {
+    setApplicationId(nextId);
+    if (nextId && !company.trim()) {
+      const matched = applicationOptions.find((a) => a.id === nextId);
+      if (matched) setCompany(matched.company);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -44,6 +55,7 @@ export default function AddContactModal({
       notes,
       company,
       position,
+      applicationId: applicationId || null,
     });
     if (ok) {
       setName("");
@@ -52,6 +64,7 @@ export default function AddContactModal({
       setNotes("");
       setCompany("");
       setPosition("");
+      setApplicationId("");
     }
   };
 
@@ -135,6 +148,29 @@ export default function AddContactModal({
               placeholder="Software Engineer"
             />
           </div>
+          {applicationOptions.length > 0 && (
+            <div>
+              <label
+                htmlFor="add-contact-application"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Linked Application (optional)
+              </label>
+              <select
+                id="add-contact-application"
+                value={applicationId}
+                onChange={(e) => handleApplicationSelect(e.target.value)}
+                className="border-input bg-background focus-visible:ring-ring mt-1 flex h-9 w-full rounded-md border px-3 py-1 text-sm focus-visible:ring-1 focus-visible:outline-none"
+              >
+                <option value="">None</option>
+                {applicationOptions.map((app) => (
+                  <option key={app.id} value={app.id}>
+                    {app.company} — {app.position}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label
               htmlFor="add-contact-notes"

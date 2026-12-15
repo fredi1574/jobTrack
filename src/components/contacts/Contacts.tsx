@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ContactForm } from "@/types/contact";
+import { ApplicationLinkOption, ContactForm } from "@/types/contact";
 import { Contact } from "@prisma/client";
 import { List, Search, SearchX, Table, UserPlus, X } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
@@ -26,8 +26,10 @@ import { toast } from "sonner";
 
 export default function Contacts({
   initialContacts,
+  applicationOptions = [],
 }: {
   initialContacts: Contact[];
+  applicationOptions?: ApplicationLinkOption[];
 }) {
   const [isPending, startTransition] = useTransition();
   const [contacts, setContacts] = useState(initialContacts);
@@ -163,6 +165,7 @@ export default function Contacts({
             open={isAddModalOpen}
             onOpenChange={setIsAddModalOpen}
             isPending={isPending}
+            applicationOptions={applicationOptions}
           >
             <Button
               onClick={() => setIsAddModalOpen(true)}
@@ -302,6 +305,7 @@ export default function Contacts({
             if (!open) setSelectedContact(null);
           }}
           isPending={isPending}
+          applicationOptions={applicationOptions}
         />
       )}
 
