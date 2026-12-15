@@ -91,7 +91,8 @@ export default function SettingsClient({
   const meta = SECTION_META[activeSection];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 md:px-10 md:py-10">
+    <div className="mx-auto max-w-4xl px-3 py-4 md:px-6 md:py-8">
+      <div className="bg-card/85 rounded-2xl px-4 py-6 shadow-xs md:px-10 md:py-9">
       {/* Top Page Header */}
       <div className="border-border/70 flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
@@ -243,6 +244,7 @@ export default function SettingsClient({
       {activeSection === "api" && (
         <DeveloperApiSection initialApiKeys={initialSettings.apiKeys} />
       )}
+      </div>
     </div>
   );
 }
