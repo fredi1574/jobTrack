@@ -228,6 +228,43 @@ export function matchesLocationAndWorkMode(job, resumePreferences, customLocRe) 
   return isEligibleLocation(location);
 }
 
+export function getMaxRequiredYearsForSeniority(seniorityLevels) {
+  const levels =
+    Array.isArray(seniorityLevels) && seniorityLevels.length > 0
+      ? new Set(seniorityLevels)
+      : new Set(["junior"]);
+  if (levels.has("senior") || levels.has("lead")) {
+    return null;
+  }
+  if (levels.has("mid")) {
+    return 4;
+  }
+  return 3;
+}
+
+const EXPERIENCE_YEARS_PATTERNS = [
+  /(?:at\s+least|minimum(?:\s+of)?|min\.?)\s+(\d{1,2})\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[\w/,-]+\s+){0,5}(?:experience|exp\b|hands[\s-]on|production|industry|commercial|professional|working)/gi,
+  /(\d{1,2})\s*(?:\+|plus)\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[\w/,-]+\s+){0,5}(?:experience|exp\b|hands[\s-]on|production|industry|commercial|professional|working)/gi,
+  /(\d{1,2})\s*(?:-|–|—|\bto\b)\s*\d{1,2}\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[\w/,-]+\s+){0,5}(?:experience|exp\b|hands[\s-]on|production|industry|commercial|professional|working)/gi,
+];
+
+export function exceedsSeniorityYearsRequirement(description, seniorityLevels) {
+  const maxYears = getMaxRequiredYearsForSeniority(seniorityLevels);
+  if (maxYears === null || !description) return false;
+  const text = String(description);
+  for (const pattern of EXPERIENCE_YEARS_PATTERNS) {
+    pattern.lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      const years = Number(match[1]);
+      if (Number.isFinite(years) && years > maxYears && years <= 15) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function filterJobsForUser(rawJobs, resumePreferences) {
   const includeRoleRe =
     buildKeywordRegex(resumePreferences.targetRoles) || INCLUDE_ROLE_RE;
@@ -241,6 +278,14 @@ export function filterJobsForUser(rawJobs, resumePreferences) {
     const title = job.position || "";
     if (!includeRoleRe.test(title)) return false;
     if (seniorityExcludeRe && seniorityExcludeRe.test(title)) return false;
+    if (
+      exceedsSeniorityYearsRequirement(
+        job.description,
+        resumePreferences.seniorityLevels,
+      )
+    ) {
+      return false;
+    }
     if (userExcludeRe && userExcludeRe.test(title)) return false;
     if (
       !userExcludeRe &&

@@ -252,16 +252,19 @@ ${JSON.stringify(
     position: c.position,
     location: c.location,
     url: c.url,
-    description: (c.description || "").slice(0, 900),
+    description: (c.description || "").slice(0, 1800),
   })),
   null,
   2,
 )}
 
 For each posting, evaluate fit strictly based on ${candidateName}'s verified background, target seniority levels, work modes, and location preferences above.
+EXPERIENCE-YEARS RULE (STRICT):
+- Compare the posting's required years of experience against ${candidateName}'s actual professional experience in the resume above AND the target seniority levels.
+- If the posting requires significantly more years of experience than ${candidateName} has or than the target seniority allows (for example, 4+ or 5+ years of experience for a junior/early-mid candidate), you MUST cap "fitScore" at 40 or below and explicitly mention the experience-years mismatch in "whyFit".
 Return a JSON array of objects with:
 - "index": number (matching input index)
-- "fitScore": integer 0-100 (penalize heavily if seniority, work mode, location, or stack clearly mismatches the resume/preferences)
+- "fitScore": integer 0-100 (penalize heavily if years of experience, seniority, work mode, location, or stack clearly mismatches the resume/preferences)
 - "track": one of "devops", "fullstack", "backend", "frontend"
 - "whyFit": concise 1-2 sentence explanation of why this matches (or doesn't)
 - "tailoredSummary": a tailored 2-3 sentence resume Summary strictly using ONLY verified facts from the resume above, highlighting the skills that match this specific role.`;

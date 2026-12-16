@@ -85,7 +85,12 @@ export async function POST(request: NextRequest) {
     process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
   ).trim();
 
-  const prompt = `Extract all facts from the attached resume PDF into a clean JSON object with this EXACT schema (do NOT invent or fabricate any skills, dates, companies, metrics, or links — only use what is in the PDF):
+  const prompt = `Extract all facts from the attached resume PDF into a clean JSON object with this EXACT schema (do NOT invent or fabricate any skills, dates, companies, metrics, or links — only use what is in the PDF).
+
+IMPORTANT EXPERIENCE RULE:
+- If the candidate held multiple distinct roles, titles, or a promotion at the same company (for example, a DevOps role and an IT role at the same company), create a SEPARATE object in the "experience" array for each distinct role with its own title, period, and bullets. Do NOT merge distinct roles (such as DevOps and IT) into a single combined experience entry.
+
+Schema:
 
 {
   "contact": {
