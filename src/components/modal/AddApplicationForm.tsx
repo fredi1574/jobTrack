@@ -14,13 +14,16 @@ import {
   Globe,
   Handshake,
   LinkIcon,
+  Loader2,
   MailCheck,
   MapPin,
   MessageSquare,
   MessagesSquare,
+  Sparkles,
 } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "../ui/button";
 import FormField from "../ui/FormField";
 import { Input } from "../ui/input";
 import {
@@ -81,6 +84,49 @@ export default function AddApplicationForm({
     interviewDate: "",
   }));
   const [selectedStatus, setSelectedStatus] = useState<string>("Applied");
+  const [quickUrl, setQuickUrl] = useState("");
+  const [isExtracting, setIsExtracting] = useState(false);
+
+  const handleExtractUrl = async () => {
+    const trimmed = quickUrl.trim();
+    if (!trimmed) {
+      toast.error("Paste a job URL first.");
+      return;
+    }
+    setIsExtracting(true);
+    try {
+      const res = await fetch("/api/applications/extract-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmed }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        toast.error(payload.error || "Could not extract details from URL.");
+        return;
+      }
+      const d = payload.data || {};
+      setFormData((prev) => ({
+        ...prev,
+        company: d.company || prev.company,
+        position: d.position || prev.position,
+        location: d.location || prev.location,
+        salary: d.salary || prev.salary,
+        jobSource: d.jobSource || prev.jobSource,
+        url: d.url || trimmed,
+        notes: d.notes || prev.notes,
+      }));
+      toast.success(
+        payload.usedAi
+          ? "Job details extracted with Gemini!"
+          : "Job details extracted from page metadata.",
+      );
+    } catch {
+      toast.error("Failed to extract job details.");
+    } finally {
+      setIsExtracting(false);
+    }
+  };
 
   useEffect(() => {
     if (state.success) {
@@ -110,6 +156,53 @@ export default function AddApplicationForm({
           {state.error}
         </div>
       )}
+
+      {/* Paste-URL Quick Add */}
+      <div className="border-border/80 bg-muted/40 rounded-xl border p-3.5">
+        <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+          <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+          Quick Fill from Job URL
+          <span className="text-muted-foreground font-normal">
+            (LinkedIn, Greenhouse, Lever, Ashby…)
+          </span>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            type="url"
+            value={quickUrl}
+            onChange={(e) => setQuickUrl(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void handleExtractUrl();
+              }
+            }}
+            placeholder="https://boards.greenhouse.io/company/jobs/..."
+            disabled={isExtracting}
+            className="h-9 flex-1 bg-white text-sm dark:bg-slate-900"
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handleExtractUrl}
+            disabled={isExtracting || !quickUrl.trim()}
+            className="h-9 shrink-0 cursor-pointer gap-1.5"
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Extracting…
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                Auto-fill
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <FormField

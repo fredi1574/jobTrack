@@ -11,8 +11,10 @@ import { useSortableData } from "@/hooks/useSortableData";
 import type { CurrencyCode } from "@/lib/currency";
 import { prepareApplicationsForCsv } from "@/lib/csv.utils";
 import { getDaysSince } from "@/lib/date.utils";
+import { isApplicationStale, STALE_THRESHOLD_DAYS } from "@/lib/stale-applications";
 import { cn } from "@/lib/utils";
 import type { Application } from "@prisma/client";
+import { Clock, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import ApplicationList from "./ApplicationList";
@@ -59,6 +61,8 @@ export default function DashboardClient({
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [staleOnly, setStaleOnly] = useState(false);
+  const [staleBannerDismissed, setStaleBannerDismissed] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     status: "",
     location: "",
@@ -137,9 +141,21 @@ export default function DashboardClient({
     return ids.size;
   }, [initialApplications]);
 
+  const staleCount = useMemo(() => {
+    let count = 0;
+    for (const app of initialApplications) {
+      if (isApplicationStale(app)) count += 1;
+    }
+    return count;
+  }, [initialApplications]);
+
   const filteredApplications = useMemo(() => {
     const normalizedSearch = filters.searchTerm.trim().toLowerCase();
     return initialApplications.filter((app) => {
+      if (staleOnly && !isApplicationStale(app)) {
+        return false;
+      }
+
       const statusMatch = !filters.status
         ? true
         : filters.status === "__active__"
@@ -159,14 +175,15 @@ export default function DashboardClient({
 
       return statusMatch && locationMatch && searchTermMatch;
     });
-  }, [initialApplications, filters]);
+  }, [initialApplications, filters, staleOnly]);
 
   const hasActiveFilters = Boolean(
-    filters.status || filters.location || filters.searchTerm.trim(),
+    filters.status || filters.location || filters.searchTerm.trim() || staleOnly,
   );
 
   const handleClearFilters = () => {
     setFilters({ status: "", location: "", searchTerm: "" });
+    setStaleOnly(false);
   };
 
   const handleKpiClick = (targetStatus: string) => {
@@ -266,6 +283,39 @@ export default function DashboardClient({
               );
             })}
           </div>
+
+          {staleCount > 0 && !staleBannerDismissed && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-4 py-2.5 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  <strong>{staleCount}</strong>{" "}
+                  {staleCount === 1 ? "application has" : "applications have"}{" "}
+                  had no movement for {STALE_THRESHOLD_DAYS}+ days.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStaleOnly((prev) => !prev)}
+                  className="cursor-pointer rounded-md bg-amber-600/15 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-600/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25"
+                >
+                  {staleOnly ? "Show all" : "Filter stale"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaleBannerDismissed(true);
+                    setStaleOnly(false);
+                  }}
+                  aria-label="Dismiss reminder"
+                  className="cursor-pointer rounded p-1 text-amber-700/70 transition-colors hover:bg-amber-600/15 hover:text-amber-950 dark:text-amber-300/70 dark:hover:text-amber-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           <GlobalFilters
             locations={locations}

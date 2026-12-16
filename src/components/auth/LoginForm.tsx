@@ -128,12 +128,20 @@ export function LoginForm({ initialError, callbackUrl }: LoginFormProps) {
         </div>
 
         <div className="space-y-1.5">
-          <Label
-            htmlFor="password"
-            className="text-sm font-medium text-slate-700 dark:text-slate-200"
-          >
-            Password
-          </Label>
+          <div className="flex items-center justify-between">
+            <Label
+              htmlFor="password"
+              className="text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Password
+            </Label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-blue-600 transition-colors hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <PasswordInput
             id="password"
             name="password"

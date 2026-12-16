@@ -11,7 +11,12 @@ interface LayoutClientProps {
   children: React.ReactNode;
 }
 
-const NO_SIDEBAR_PAGES: string[] = ["/login", "/register"];
+const NO_SIDEBAR_PAGES: string[] = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+];
 
 export default function LayoutClient({ children }: LayoutClientProps) {
   const pathname = usePathname();

@@ -30,10 +30,33 @@ function hydrateApplicationDates(app: Application): Application {
 function getCachedApplications(userId: string) {
   return unstable_cache(
     async () => {
-      return prisma.application.findMany({
+      const rows = await prisma.application.findMany({
         where: { UserId: userId },
+        select: {
+          id: true,
+          UserId: true,
+          company: true,
+          position: true,
+          location: true,
+          url: true,
+          status: true,
+          lastStatusChangeDate: true,
+          notes: true,
+          resumeUrl: true,
+          appliedAt: true,
+          jobSource: true,
+          salary: true,
+          interviewDate: true,
+          lastRemindedAt: true,
+          pinned: true,
+        },
         orderBy: [{ pinned: "desc" }, { appliedAt: "desc" }],
       });
+      // Keep list payload light: full notes are loaded on-demand in ApplicationDetailSheet.
+      return rows.map((row) => ({
+        ...row,
+        notes: row.notes ? row.notes.slice(0, 180) : null,
+      }));
     },
     ["user-applications", userId],
     {

@@ -36,8 +36,22 @@ model User {
   contacts                   Contact[]
   apiKeys                    ApiKey[]
   agentRuns                  AgentRun[]
+  passwordResetTokens        PasswordResetToken[]
 
   @@index([telegramChatId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model ApiKey {
@@ -69,6 +83,7 @@ model Application {
   jobSource            String?
   salary               Int?
   interviewDate        DateTime?
+  lastRemindedAt       DateTime?
   pinned               Boolean                    @default(false)
   statusHistory        ApplicationStatusHistory[]
   contacts             Contact[]
@@ -77,6 +92,7 @@ model Application {
   @@index([UserId, appliedAt])
   @@index([UserId, status])
   @@index([UserId, url])
+  @@index([status, lastStatusChangeDate])
 }
 
 model ApplicationStatusHistory {
