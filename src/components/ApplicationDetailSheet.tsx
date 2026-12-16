@@ -15,11 +15,13 @@ import {
   parseAgentMatchMeta,
 } from "@/lib/agent-match";
 import CompanyAvatar from "./CompanyAvatar";
+import { detectSupportedAts, getAtsDisplayName } from "@/lib/ats";
 import { formatSalary, type CurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { Application, Contact } from "@prisma/client";
 import {
   ArrowRight,
+  Bot,
   Building2,
   Calendar,
   Clock,
@@ -37,6 +39,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 interface StatusHistoryEntry {
   id: string;
@@ -72,6 +75,7 @@ export default function ApplicationDetailSheet({
 }: ApplicationDetailSheetProps) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [loading, setLoading] = useState(false);
+  const [autoApplying, setAutoApplying] = useState(false);
   const [history, setHistory] = useState<StatusHistoryEntry[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
 
@@ -100,6 +104,29 @@ export default function ApplicationDetailSheet({
   }, [application]);
 
   const matchMeta = application ? parseAgentMatchMeta(application.notes) : null;
+  const supportedAts = application ? detectSupportedAts(application.url) : null;
+
+  const handleAutoApply = async () => {
+    if (!application) return;
+    setAutoApplying(true);
+    try {
+      const res = await fetch(`/api/applications/${application.id}/auto-apply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun: false }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not start Auto-Apply.");
+        return;
+      }
+      toast.success(data.message || "Auto-Apply started!");
+    } catch {
+      toast.error("Failed to start Auto-Apply.");
+    } finally {
+      setAutoApplying(false);
+    }
+  };
 
   return (
     <Drawer
@@ -158,6 +185,24 @@ export default function ApplicationDetailSheet({
                       <ExternalLink className="mr-1.5 size-3.5" />
                       Job Posting
                     </a>
+                  </Button>
+                )}
+                {supportedAts && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={autoApplying}
+                    onClick={handleAutoApply}
+                    title={`Auto-Apply via ${getAtsDisplayName(supportedAts)}`}
+                    className="h-8 cursor-pointer text-xs"
+                  >
+                    {autoApplying ? (
+                      <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                    ) : (
+                      <Bot className="mr-1.5 size-3.5" />
+                    )}
+                    {autoApplying ? "Starting…" : "Auto-Apply"}
                   </Button>
                 )}
                 {application.resumeUrl && (

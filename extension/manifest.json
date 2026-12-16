@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "jobTrack Companion",
+  "version": "1.0.0",
+  "description": "1-click auto-fill job application forms and save openings directly to jobTrack.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "jobTrack Companion"
+  }
+}

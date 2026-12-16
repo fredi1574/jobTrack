@@ -1,5 +1,7 @@
 import "server-only";
 
+import { detectSupportedAts } from "@/lib/ats";
+import { triggerAutoApplyWorkflow } from "@/lib/auto-apply-trigger";
 import { safeDeleteBlob } from "@/lib/blob";
 import { applicationsTag, settingsTag } from "@/lib/cache-tags";
 import {
@@ -520,6 +522,42 @@ export async function handleTelegramCallback(
 
   if (action === "resume" || action === "resume_track") {
     await handleResumeCallback(cb.id, chatId, messageId, action, payload);
+    return;
+  }
+
+  if (payload && action === "autoapply") {
+    const userId = await resolveUserIdByChatId(chatId);
+    if (!userId) {
+      await answerTelegramCallbackQuery(cb.id, UNLINKED_ALERT, true);
+      return;
+    }
+    const app = await prisma.application.findFirst({
+      where: { id: payload, UserId: userId },
+      select: { id: true, url: true, company: true },
+    });
+    if (!app) {
+      await answerTelegramCallbackQuery(cb.id, "Application not found.", true);
+      return;
+    }
+    if (!detectSupportedAts(app.url)) {
+      await answerTelegramCallbackQuery(
+        cb.id,
+        "Auto-Apply is only available for Greenhouse, Lever, and Ashby links.",
+        true,
+      );
+      return;
+    }
+    const result = await triggerAutoApplyWorkflow({
+      applicationId: app.id,
+      userId,
+    });
+    await answerTelegramCallbackQuery(
+      cb.id,
+      result.ok
+        ? `🤖 Auto-Apply started for ${app.company}!`
+        : result.error || "Could not start Auto-Apply.",
+      !result.ok,
+    );
     return;
   }
 

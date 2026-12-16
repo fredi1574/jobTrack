@@ -1,5 +1,6 @@
 import "server-only";
 
+import { detectSupportedAts } from "@/lib/ats";
 import { prisma } from "@/lib/prisma";
 
 export interface TelegramInlineButton {
@@ -37,6 +38,15 @@ export function buildJobAlertButtons(params: {
   }
   if (linkRow.length > 0) {
     rows.push(linkRow);
+  }
+
+  if (detectSupportedAts(params.jobUrl)) {
+    rows.push([
+      {
+        text: "🤖 Auto-Apply with Tailored CV",
+        callback_data: `autoapply:${params.applicationId}`,
+      },
+    ]);
   }
 
   rows.push([
