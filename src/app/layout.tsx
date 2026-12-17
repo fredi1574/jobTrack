@@ -27,14 +27,37 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const APP_URL =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.NEXTAUTH_URL ||
+  "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "Job Application Tracker",
-  description: "Track your job applications easily",
-  applicationName: "JobTrack",
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "jobTrack — Autonomous Job Search & Application Tracker",
+    template: "%s | jobTrack",
+  },
+  description:
+    "Track every job application from discovery to offer with AI job matching, tailored PDF resumes, Telegram alerts, Kanban pipeline, and analytics.",
+  applicationName: "jobTrack",
+  openGraph: {
+    type: "website",
+    siteName: "jobTrack",
+    title: "jobTrack — Autonomous Job Search & Application Tracker",
+    description:
+      "Track every job application from discovery to offer with AI job matching, tailored PDF resumes, and instant Telegram alerts.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "jobTrack — Autonomous Job Search & Application Tracker",
+    description:
+      "Track every job application from discovery to offer with AI job matching, tailored PDF resumes, and instant Telegram alerts.",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "JobTrack",
+    title: "jobTrack",
   },
   icons: {
     icon: [
