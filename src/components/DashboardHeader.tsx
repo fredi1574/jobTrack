@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "@/components/ui/button";
 import { DrawerTrigger } from "@/components/ui/drawer";
+import type { CurrencyCode } from "@/lib/currency";
 import { Calendar, Columns3, Table2 } from "lucide-react";
 import ExportCSVButton from "./ExportCSVButton";
 import AddApplication from "./modal/AddApplication";
@@ -11,6 +12,7 @@ interface DashboardHeaderProps {
   viewMode: "table" | "kanban";
   onViewModeChange: (mode: "table" | "kanban") => void;
   scheduleAlertCount: number;
+  currency?: CurrencyCode;
 }
 
 export default function DashboardHeader({
@@ -18,6 +20,7 @@ export default function DashboardHeader({
   viewMode,
   onViewModeChange,
   scheduleAlertCount,
+  currency = "ILS",
 }: DashboardHeaderProps) {
   return (
     <div className="mb-5 flex flex-col gap-3.5 md:mb-6 md:flex-row md:items-center md:justify-between md:gap-4">
@@ -33,7 +36,7 @@ export default function DashboardHeader({
       {/* Mobile Primary + Secondary Action Rows (< md) */}
       <div className="flex flex-col gap-2 md:hidden">
         <div className="flex items-center gap-2">
-          <AddApplication className="h-10 flex-1" />
+          <AddApplication className="h-10 flex-1" currency={currency} />
           <DrawerTrigger asChild>
             <Button variant="outline" className="relative h-10 shrink-0 gap-1.5 px-3">
               <Calendar className="h-4 w-4" />
@@ -127,7 +130,7 @@ export default function DashboardHeader({
 
         <ImportApplicationModal />
         <ExportCSVButton data={dataForCsv} />
-        <AddApplication />
+        <AddApplication currency={currency} />
       </div>
     </div>
   );

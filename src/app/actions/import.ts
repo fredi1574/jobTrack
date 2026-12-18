@@ -1,7 +1,7 @@
 "use server";
 
 import { getServerAuthSession } from "@/lib/auth";
-import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
+import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/statuses";
 import { prisma } from "@/lib/prisma";
 import { ensureUrlProtocol, parseDateString } from "@/lib/utils";
 import { ActionResult } from "@/types/actions";
@@ -28,12 +28,16 @@ function normalizeStatus(rawStatus: string | undefined): string {
   return matched ?? "Applied";
 }
 
+const MAX_PG_INT4 = 2_147_483_647;
+
 function parseSafeSalary(rawSalary: string | undefined): number | null {
   if (!rawSalary) return null;
-  const cleaned = rawSalary.replace(/[,₪$\s]/g, "");
+  const cleaned = rawSalary.replace(/[,₪$€£\s]/g, "");
   if (!/^\d+$/.test(cleaned)) return null;
   const parsed = parseInt(cleaned, 10);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= MAX_PG_INT4
+    ? parsed
+    : null;
 }
 
 export async function importApplications(
@@ -106,13 +110,13 @@ export async function importApplications(
 
         return {
           UserId: userId,
-          company: company || "Unknown Company",
-          position: position || "Unknown Position",
-          location: getVal("location") || "Unspecified",
-          url: ensureUrlProtocol(getVal("url")),
+          company: (company || "Unknown Company").slice(0, 200),
+          position: (position || "Unknown Position").slice(0, 200),
+          location: (getVal("location") || "Unspecified").slice(0, 200),
+          url: ensureUrlProtocol(getVal("url")?.slice(0, 2000)),
           status,
-          notes: getVal("notes") || null,
-          resumeUrl: ensureUrlProtocol(getVal("resumeurl")),
+          notes: getVal("notes")?.slice(0, 10000) || null,
+          resumeUrl: ensureUrlProtocol(getVal("resumeurl")?.slice(0, 2000)),
           appliedAt: rawAppliedAt
             ? parseDateString(rawAppliedAt) ?? new Date()
             : new Date(),
@@ -120,7 +124,7 @@ export async function importApplications(
             status === "Interview" && rawInterviewDate
               ? parseDateString(rawInterviewDate)
               : null,
-          jobSource: getVal("jobsource") || null,
+          jobSource: getVal("jobsource")?.slice(0, 200) || null,
           salary: parseSafeSalary(getVal("salary")),
         };
       })
@@ -134,9 +138,26 @@ export async function importApplications(
       };
     }
 
-    await prisma.application.createMany({
-      data: applicationsToCreate,
-    });
+    const CHUNK_SIZE = 500;
+    for (let i = 0; i < applicationsToCreate.length; i += CHUNK_SIZE) {
+      const chunk = applicationsToCreate.slice(i, i + CHUNK_SIZE);
+      const created = await prisma.application.createManyAndReturn({
+        data: chunk,
+        select: { id: true, status: true, appliedAt: true },
+      });
+      if (created.length > 0) {
+        await prisma.applicationStatusHistory
+          .createMany({
+            data: created.map((app) => ({
+              applicationId: app.id,
+              fromStatus: null,
+              toStatus: app.status,
+              changedAt: app.appliedAt,
+            })),
+          })
+          .catch(() => {});
+      }
+    }
 
     revalidateTag(applicationsTag(session.user.id));
     revalidatePath("/");

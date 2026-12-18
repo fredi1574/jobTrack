@@ -1,6 +1,15 @@
 import type { Application as PrismaApplication } from "@prisma/client";
 import { formatDate } from "./time.utils";
 
+function formatUtcDateOnly(dateInput: Date | string): string {
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export const prepareApplicationsForCsv = (
   applications: PrismaApplication[],
 ) => {
@@ -17,7 +26,7 @@ export const prepareApplicationsForCsv = (
       ? formatDate(new Date(application.interviewDate), "dd/MM/yyyy HH:mm")
       : "",
     appliedAt: application.appliedAt
-      ? formatDate(new Date(application.appliedAt), "yyyy-MM-dd")
+      ? formatUtcDateOnly(application.appliedAt)
       : "",
   }));
 };

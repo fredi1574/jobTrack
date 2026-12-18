@@ -1,7 +1,6 @@
 // Public Greenhouse boards for Israeli & Israel-R&D tech companies
 export const GREENHOUSE_BOARDS = [
   { slug: "monday", company: "Monday.com", isIsraeli: true },
-  { slug: "wix", company: "Wix", isIsraeli: true },
   { slug: "appsflyer", company: "AppsFlyer", isIsraeli: true },
   { slug: "gongio", company: "Gong", isIsraeli: true },
   { slug: "snyk", company: "Snyk", isIsraeli: true },

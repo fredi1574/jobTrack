@@ -62,7 +62,26 @@ export function ResetPasswordForm({ token }: { token: string }) {
         </p>
       </div>
 
-      {done ? (
+      {!token && !done ? (
+        <div className="space-y-4">
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              This password reset link is missing a valid token. Please request a
+              new reset link.
+            </span>
+          </div>
+          <Button
+            asChild
+            className="h-11 w-full bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            <Link href="/forgot-password">Request a new reset link</Link>
+          </Button>
+        </div>
+      ) : done ? (
         <div className="space-y-4">
           <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -103,6 +122,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={8}
+              maxLength={72}
               disabled={loading}
               className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
             />
@@ -124,6 +144,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
               onChange={(e) => setConfirm(e.target.value)}
               required
               minLength={8}
+              maxLength={72}
               disabled={loading}
               className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
             />

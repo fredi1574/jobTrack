@@ -1,6 +1,9 @@
 "use client";
 
-import { getApplicationDetails } from "@/app/actions/application";
+import {
+  getApplicationDetails,
+  removeResume,
+} from "@/app/actions/application";
 import StatusDropdown from "@/components/applicationItem/StatusDropdown";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,8 +40,10 @@ import {
   Trash2,
   User,
   Wallet,
+  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 interface StatusHistoryEntry {
@@ -73,26 +78,45 @@ export default function ApplicationDetailSheet({
   onEdit,
   onDelete,
 }: ApplicationDetailSheetProps) {
+  const router = useRouter();
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [loading, setLoading] = useState(false);
-  const [autoApplying, setAutoApplying] = useState(false);
+  const [autoApplyingId, setAutoApplyingId] = useState<string | null>(null);
+  const [removingResumeId, setRemovingResumeId] = useState<string | null>(null);
   const [history, setHistory] = useState<StatusHistoryEntry[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const loadedAppIdRef = useRef<string | null>(null);
+
+  const appId = application?.id ?? null;
+  const appStatus = application?.status ?? null;
+  const appUpdatedKey = application?.lastStatusChangeDate
+    ? new Date(application.lastStatusChangeDate).getTime()
+    : null;
 
   useEffect(() => {
-    if (!application) return;
+    if (!appId) {
+      loadedAppIdRef.current = null;
+      return;
+    }
     let cancelled = false;
-    setLoading(true);
-    setHistory([]);
-    setContacts([]);
+    const isNewApp = loadedAppIdRef.current !== appId;
+    if (isNewApp) {
+      setLoading(true);
+      setHistory([]);
+      setContacts([]);
+    }
 
-    getApplicationDetails(application.id)
+    getApplicationDetails(appId)
       .then((res) => {
         if (cancelled) return;
         if (res.success) {
+          loadedAppIdRef.current = appId;
           setHistory(res.statusHistory);
           setContacts(res.contacts);
         }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch application details:", err);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -101,16 +125,21 @@ export default function ApplicationDetailSheet({
     return () => {
       cancelled = true;
     };
-  }, [application]);
+  }, [appId, appStatus, appUpdatedKey]);
 
   const matchMeta = application ? parseAgentMatchMeta(application.notes) : null;
   const supportedAts = application ? detectSupportedAts(application.url) : null;
+  const autoApplying = Boolean(application && autoApplyingId === application.id);
+  const removingResume = Boolean(
+    application && removingResumeId === application.id,
+  );
 
   const handleAutoApply = async () => {
     if (!application) return;
-    setAutoApplying(true);
+    const targetId = application.id;
+    setAutoApplyingId(targetId);
     try {
-      const res = await fetch(`/api/applications/${application.id}/auto-apply`, {
+      const res = await fetch(`/api/applications/${targetId}/auto-apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dryRun: false }),
@@ -124,7 +153,26 @@ export default function ApplicationDetailSheet({
     } catch {
       toast.error("Failed to start Auto-Apply.");
     } finally {
-      setAutoApplying(false);
+      setAutoApplyingId((curr) => (curr === targetId ? null : curr));
+    }
+  };
+
+  const handleRemoveResume = async () => {
+    if (!application) return;
+    const targetId = application.id;
+    setRemovingResumeId(targetId);
+    try {
+      const res = await removeResume(targetId);
+      if (res.success) {
+        toast.success("Resume removed.");
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to remove resume.");
+      }
+    } catch {
+      toast.error("Failed to remove resume.");
+    } finally {
+      setRemovingResumeId((curr) => (curr === targetId ? null : curr));
     }
   };
 
@@ -206,16 +254,39 @@ export default function ApplicationDetailSheet({
                   </Button>
                 )}
                 {application.resumeUrl && (
-                  <Button variant="outline" size="sm" asChild className="h-8 text-xs">
-                    <a
-                      href={application.resumeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  <div className="inline-flex items-center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                      className="h-8 rounded-r-none border-r-0 text-xs"
                     >
-                      <FileText className="mr-1.5 size-3.5" />
-                      Tailored CV
-                    </a>
-                  </Button>
+                      <a
+                        href={application.resumeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <FileText className="mr-1.5 size-3.5" />
+                        Tailored CV
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={removingResume}
+                      onClick={handleRemoveResume}
+                      title="Remove attached resume"
+                      aria-label="Remove attached resume"
+                      className="h-8 rounded-l-none px-2 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                    >
+                      {removingResume ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <X className="size-3" />
+                      )}
+                    </Button>
+                  </div>
                 )}
                 <Button
                   type="button"

@@ -53,6 +53,6 @@ test.describe("jobTrack smoke tests", () => {
     page,
   }) => {
     await page.goto("/settings");
-    await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fsettings|\/login/);
+    await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fsettings$/);
   });
 });

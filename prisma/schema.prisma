@@ -21,7 +21,7 @@ model User {
   emailVerified  DateTime?
   image          String?
   password       String?
-  telegramChatId             String?
+  telegramChatId             String?       @unique
   telegramLinkToken          String?       @unique
   telegramLinkTokenExpiresAt DateTime?
   lastManualSearchAt         DateTime?
@@ -37,8 +37,6 @@ model User {
   apiKeys                    ApiKey[]
   agentRuns                  AgentRun[]
   passwordResetTokens        PasswordResetToken[]
-
-  @@index([telegramChatId])
 }
 
 model PasswordResetToken {
@@ -90,6 +88,7 @@ model Application {
 
   @@index([UserId])
   @@index([UserId, appliedAt])
+  @@index([UserId, pinned(sort: Desc), appliedAt(sort: Desc)])
   @@index([UserId, status])
   @@index([UserId, url])
   @@index([status, lastStatusChangeDate])

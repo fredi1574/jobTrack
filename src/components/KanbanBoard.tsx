@@ -80,7 +80,8 @@ export default function KanbanBoard({
   const [optimisticStatuses, setOptimisticStatuses] = useState<
     Record<string, ApplicationStatus>
   >({});
-  const inFlightIdsRef = useRef<Set<string>>(new Set());
+  const moveSeqRef = useRef<Map<string, number>>(new Map());
+  const inFlightSeqRef = useRef<Map<string, number>>(new Map());
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewingApplication, setViewingApplication] =
     useState<PrismaApplication | null>(null);
@@ -89,16 +90,19 @@ export default function KanbanBoard({
   const [deletingApplication, setDeletingApplication] =
     useState<PrismaApplication | null>(null);
 
-  // Clear settled optimistic overrides once fresh server props arrive so
-  // subsequent edits (e.g. via EditApplicationModal) are never masked by stale state.
+  // Clear settled optimistic overrides only once fresh server props confirm the
+  // settled status (or the application was removed) and no newer move is in flight.
   useEffect(() => {
     setOptimisticStatuses((prev) => {
       const keys = Object.keys(prev);
       if (keys.length === 0) return prev;
+      const appById = new Map(applications.map((a) => [a.id, a]));
       let changed = false;
       const next: Record<string, ApplicationStatus> = {};
       for (const id of keys) {
-        if (inFlightIdsRef.current.has(id)) {
+        const isInFlight = inFlightSeqRef.current.has(id);
+        const serverApp = appById.get(id);
+        if (isInFlight || (serverApp && serverApp.status !== prev[id])) {
           next[id] = prev[id];
         } else {
           changed = true;
@@ -115,12 +119,19 @@ export default function KanbanBoard({
     const currentStatus = optimisticStatuses[app.id] ?? app.status;
     if (currentStatus === targetStatus) return;
 
-    inFlightIdsRef.current.add(app.id);
+    const seq = (moveSeqRef.current.get(app.id) ?? 0) + 1;
+    moveSeqRef.current.set(app.id, seq);
+    inFlightSeqRef.current.set(app.id, seq);
     setOptimisticStatuses((prev) => ({ ...prev, [app.id]: targetStatus }));
 
     try {
       const result = await updateApplicationStatus(app.id, targetStatus);
-      inFlightIdsRef.current.delete(app.id);
+      const isLatest = moveSeqRef.current.get(app.id) === seq;
+      if (inFlightSeqRef.current.get(app.id) === seq) {
+        inFlightSeqRef.current.delete(app.id);
+      }
+      if (!isLatest) return;
+
       if (result.success) {
         toast.success(`Moved ${app.company} to ${targetStatus}`);
         router.refresh();
@@ -133,7 +144,12 @@ export default function KanbanBoard({
         toast.error(result.error || "Failed to move application.");
       }
     } catch {
-      inFlightIdsRef.current.delete(app.id);
+      const isLatest = moveSeqRef.current.get(app.id) === seq;
+      if (inFlightSeqRef.current.get(app.id) === seq) {
+        inFlightSeqRef.current.delete(app.id);
+      }
+      if (!isLatest) return;
+
       setOptimisticStatuses((prev) => {
         const next = { ...prev };
         delete next[app.id];
@@ -227,8 +243,13 @@ export default function KanbanBoard({
                 e.preventDefault();
                 if (dragOverStatus !== status) setDragOverStatus(status);
               }}
-              onDragLeave={() => {
-                if (dragOverStatus === status) setDragOverStatus(null);
+              onDragLeave={(e) => {
+                if (
+                  dragOverStatus === status &&
+                  !e.currentTarget.contains(e.relatedTarget as Node | null)
+                ) {
+                  setDragOverStatus(null);
+                }
               }}
               onDrop={(e) => {
                 e.preventDefault();
@@ -289,15 +310,23 @@ export default function KanbanBoard({
                     return (
                       <div
                         key={app.id}
+                        role="button"
+                        tabIndex={0}
                         draggable
                         onClick={() => setViewingApplication(app)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setViewingApplication(app);
+                          }
+                        }}
                         onDragStart={() => setDraggedId(app.id)}
                         onDragEnd={() => {
                           setDraggedId(null);
                           setDragOverStatus(null);
                         }}
                         className={cn(
-                          "bg-card border-border/80 group cursor-pointer rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm md:cursor-grab md:active:cursor-grabbing",
+                          "bg-card border-border/80 focus-visible:ring-ring group cursor-pointer rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none md:cursor-grab md:active:cursor-grabbing",
                           draggedId === app.id && "opacity-50",
                         )}
                       >
@@ -372,7 +401,7 @@ export default function KanbanBoard({
                           )}
                         </div>
 
-                        {app.salary && (
+                        {app.salary != null && app.salary > 0 && (
                           <p className="text-foreground/80 mt-1.5 text-xs font-medium tabular-nums">
                             {formatSalary(app.salary, currency)}
                           </p>
@@ -486,12 +515,14 @@ export default function KanbanBoard({
       <AddApplicationModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
+        currency={currency}
       />
 
       <EditApplicationModal
         isOpen={editingApplication !== null}
         onClose={() => setEditingApplication(null)}
         applicationData={editingApplication}
+        currency={currency}
       />
 
       <DeleteApplicationModal

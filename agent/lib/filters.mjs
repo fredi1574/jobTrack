@@ -7,10 +7,10 @@ export const BASE_NOISE_EXCLUDE_RE =
   /\b(unpaid|sales|marketing|recruiter|hr|finance|account\s+executive|customer\s+success|security\s+clearance)\b/i;
 
 export const INCLUDE_LOCATION_RE =
-  /\b(israel|tel[\s-]?aviv|ramat[\s-]?gan|herzliya|petah[\s-]?tikva|ra'?anana|kfar[\s-]?saba|netanya|hod[\s-]?hasharon|givatayim|holon|rishon|rehovot|modiin|center|central|sharon|remote)\b/i;
+  /\b(israel|tel[\s-]?aviv|ramat[\s-]?gan|herzliya|petah[\s-]?tikva|ra'?anana|kfar[\s-]?saba|netanya|hod[\s-]?hasharon|givatayim|holon|rishon|rehovot|modiin|central\s+israel|israel\s+center|sharon|remote)\b/i;
 
 export const ISRAEL_LOCATION_RE =
-  /\b(israel|tel[\s-]?aviv|ramat[\s-]?gan|herzliya|petah[\s-]?tikva|ra'?anana|kfar[\s-]?saba|netanya|hod[\s-]?hasharon|givatayim|holon|rishon|rehovot|modiin|haifa|jerusalem|beer[\s-]?sheva|yokneam|caesarea|bnei[\s-]?brak|bat[\s-]?yam|center|central|sharon|il\b)/i;
+  /\b(israel|tel[\s-]?aviv|ramat[\s-]?gan|herzliya|petah[\s-]?tikva|ra'?anana|kfar[\s-]?saba|netanya|hod[\s-]?hasharon|givatayim|holon|rishon|rehovot|modiin|haifa|jerusalem|beer[\s-]?sheva|yokneam|caesarea|bnei[\s-]?brak|bat[\s-]?yam|central\s+israel|israel\s+center|sharon)\b/i;
 
 export const NON_ISRAEL_REGION_RE =
   /\b(us|usa|u\.s\.|united\s+states|canada|americas|north\s+america|latam|apac|uk\s+only|united\s+kingdom|germany|france|spain|poland|india|australia|brazil|mexico|singapore|japan)\b/i;
@@ -109,11 +109,17 @@ export function escapeRegExp(str) {
 }
 
 export function buildKeywordRegex(keywords) {
-  const escaped = keywords
-    .map((k) => escapeRegExp(k.trim()))
-    .filter(Boolean);
-  if (escaped.length === 0) return null;
-  return new RegExp(`(${escaped.join("|")})`, "i");
+  const parts = keywords
+    .map((k) => k.trim())
+    .filter(Boolean)
+    .map((k) => {
+      const esc = escapeRegExp(k);
+      const startBoundary = /^\w/.test(k) ? "(?<!\\w)" : "";
+      const endBoundary = /\w$/.test(k) ? "(?!\\w)" : "";
+      return `${startBoundary}${esc}${endBoundary}`;
+    });
+  if (parts.length === 0) return null;
+  return new RegExp(`(${parts.join("|")})`, "i");
 }
 
 export function buildSeniorityExcludeRegex(seniorityLevels) {
@@ -179,17 +185,22 @@ export function matchesLocationAndWorkMode(job, resumePreferences, customLocRe) 
       ? new Set(resumePreferences.workModes)
       : new Set(["remote", "hybrid", "onsite"]);
 
-  const isRemote = /\bremote\b/i.test(combined);
-  const isHybrid = /\bhybrid\b/i.test(`${combined} ${descHead}`);
+  const combinedWithDesc = `${combined} ${descHead}`;
+  const isRemote = /\bremote\b/i.test(combinedWithDesc);
+  const isHybrid = /\bhybrid\b/i.test(combinedWithDesc);
   const isExplicitOnsite = /\b(on[\s-]?site|in[\s-]?office)\b/i.test(
-    `${combined} ${descHead}`,
+    combinedWithDesc,
   );
 
   if (modes.size === 1 && modes.has("remote")) {
-    if (!isRemote && !/\bremote\b/i.test(descHead)) return false;
+    if (!isRemote) return false;
   }
 
   if (!modes.has("remote") && isRemote && !isHybrid && !isExplicitOnsite) {
+    return false;
+  }
+
+  if (!modes.has("hybrid") && isHybrid && !isRemote) {
     return false;
   }
 
@@ -219,7 +230,18 @@ export function matchesLocationAndWorkMode(job, resumePreferences, customLocRe) 
 
   if (customLocRe) {
     if (customLocRe.test(location)) return true;
-    if (israelFocused && /\b(israel|central|center)\b/i.test(location)) {
+    if (
+      israelFocused &&
+      /\b(israel|central\s+israel|israel\s+center)\b/i.test(location)
+    ) {
+      return true;
+    }
+    if (
+      !israelFocused &&
+      isRemote &&
+      modes.has("remote") &&
+      /\b(global|worldwide|anywhere)\b/i.test(location)
+    ) {
       return true;
     }
     return false;
@@ -287,14 +309,10 @@ export function filterJobsForUser(rawJobs, resumePreferences) {
       return false;
     }
     if (userExcludeRe && userExcludeRe.test(title)) return false;
-    if (
-      !userExcludeRe &&
-      BASE_NOISE_EXCLUDE_RE.test(title) &&
-      !(
-        resumePreferences.targetRoles.length > 0 &&
-        includeRoleRe.test(title)
-      )
-    ) {
+    const userExplicitlyTargetsNoise = (resumePreferences.targetRoles || []).some(
+      (role) => BASE_NOISE_EXCLUDE_RE.test(role),
+    );
+    if (!userExplicitlyTargetsNoise && BASE_NOISE_EXCLUDE_RE.test(title)) {
       return false;
     }
     return matchesLocationAndWorkMode(job, resumePreferences, customLocRe);

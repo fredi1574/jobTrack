@@ -3,24 +3,26 @@ import path from "node:path";
 
 export const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-// Load local .env if present (no-op in GitHub Actions)
+// Load local .env.local then .env if present (no-op in GitHub Actions)
 export function loadLocalEnv() {
-  const envPath = path.resolve(process.cwd(), ".env");
-  if (!fs.existsSync(envPath)) return;
-  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let val = trimmed.slice(eq + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
+  for (const fileName of [".env.local", ".env"]) {
+    const envPath = path.resolve(process.cwd(), fileName);
+    if (!fs.existsSync(envPath)) continue;
+    for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (!process.env[key]) process.env[key] = val;
     }
-    if (!process.env[key]) process.env[key] = val;
   }
 }
 
@@ -73,12 +75,13 @@ export async function fetchJson(url, options = {}) {
           await new Promise((r) => setTimeout(r, delay));
           continue;
         }
+        err.retryable = false;
         throw err;
       }
-      return res.json();
+      return await res.json();
     } catch (err) {
       lastError = err;
-      if (attempt < retries && !String(err?.message || "").startsWith("HTTP 4")) {
+      if (attempt < retries && err?.retryable !== false) {
         const delay = retryDelayMs * 2 ** attempt;
         console.warn(
           `[JobTrack Agent] Request failed for ${url} (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${retries})...`,
@@ -94,9 +97,12 @@ export async function fetchJson(url, options = {}) {
 
 // JobTrack API endpoints hit Neon serverless Postgres, which can cold-start on
 // scheduled runs; allow generous timeout + exponential backoff retries.
+// Limit automatic retries on non-idempotent POST calls to avoid duplicate side effects.
 export function fetchJobTrackJson(url, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  const defaultRetries = method === "GET" || method === "HEAD" ? 3 : 1;
   return fetchJson(url, {
-    retries: 3,
+    retries: defaultRetries,
     retryDelayMs: 2_500,
     timeoutMs: 45_000,
     ...options,

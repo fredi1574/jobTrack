@@ -10,7 +10,6 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSortableData } from "@/hooks/useSortableData";
 import type { CurrencyCode } from "@/lib/currency";
 import { prepareApplicationsForCsv } from "@/lib/csv.utils";
-import { getDaysSince } from "@/lib/date.utils";
 import { isApplicationStale, STALE_THRESHOLD_DAYS } from "@/lib/stale-applications";
 import { cn } from "@/lib/utils";
 import type { Application } from "@prisma/client";
@@ -48,7 +47,6 @@ export interface FilterState {
   searchTerm: string;
 }
 
-const TERMINAL_STATUSES = new Set(["to apply", "rejected", "offer"]);
 const VIEW_MODE_STORAGE_KEY = "jobtrack:viewMode";
 
 export default function DashboardClient({
@@ -121,20 +119,17 @@ export default function DashboardClient({
   }, [initialApplications]);
 
   const scheduleAlertCount = useMemo(() => {
-    const now = Date.now();
+    const now = new Date();
+    const nowMs = now.getTime();
     const ids = new Set<string>();
     for (const app of initialApplications) {
       if (
         app.status === "Interview" &&
         app.interviewDate &&
-        new Date(app.interviewDate).getTime() >= now
+        new Date(app.interviewDate).getTime() >= nowMs
       ) {
         ids.add(app.id);
-      } else if (
-        !TERMINAL_STATUSES.has(app.status.toLowerCase()) &&
-        app.lastStatusChangeDate &&
-        getDaysSince(app.lastStatusChangeDate) > 7
-      ) {
+      } else if (isApplicationStale(app, now)) {
         ids.add(app.id);
       }
     }
@@ -163,7 +158,7 @@ export default function DashboardClient({
           : app.status === filters.status;
 
       const locationMatch = filters.location
-        ? app.location === filters.location
+        ? app.location?.trim() === filters.location
         : true;
 
       const searchTermMatch = normalizedSearch
@@ -249,6 +244,7 @@ export default function DashboardClient({
             viewMode={viewMode}
             onViewModeChange={handleViewModeChange}
             scheduleAlertCount={scheduleAlertCount}
+            currency={currency}
           />
 
           {/* Unified Hairline-Divided Hero KPI Strip (matching Statistics) */}
@@ -327,6 +323,9 @@ export default function DashboardClient({
             sortDirection={sortDirection}
             onSort={handleSort}
             showMobileSort={viewMode === "table"}
+            staleOnly={staleOnly}
+            onClearStale={() => setStaleOnly(false)}
+            onResetAll={handleClearFilters}
           />
 
           {viewMode === "table" ? (

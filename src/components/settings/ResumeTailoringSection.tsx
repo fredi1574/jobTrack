@@ -25,16 +25,20 @@ import { parseCsv } from "./types";
 interface ResumeTailoringSectionProps {
   preferences: ResumePreferences;
   masterResumeText: string;
+  hasSavedMasterResume: boolean;
   isGeminiReady: boolean;
   onMasterResumeChange: (text: string) => void;
+  onSavedMasterResumeChange: (hasSaved: boolean) => void;
   onPreferencesUpdated: (next: ResumePreferences) => void;
 }
 
 export function ResumeTailoringSection({
   preferences,
   masterResumeText,
+  hasSavedMasterResume,
   isGeminiReady,
   onMasterResumeChange,
+  onSavedMasterResumeChange,
   onPreferencesUpdated,
 }: ResumeTailoringSectionProps) {
   const [preferredTrack, setPreferredTrack] = useState<ResumeTrack>(
@@ -53,10 +57,13 @@ export function ResumeTailoringSection({
     preferences.tailoringNote ?? "",
   );
   const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [isJsonEditorOpen, setIsJsonEditorOpen] = useState(
+    !hasSavedMasterResume,
+  );
   const [isSavingResume, startSaveResume] = useTransition();
   const [isSavingMasterResume, startSaveMasterResume] = useTransition();
 
-  const isResumeReady = Boolean(masterResumeText.trim());
+  const isResumeReady = hasSavedMasterResume;
 
   const handleUploadPdfResume = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -79,6 +86,7 @@ export function ResumeTailoringSection({
         return;
       }
       onMasterResumeChange(JSON.stringify(data.masterResume, null, 2));
+      onSavedMasterResumeChange(true);
       toast.success("PDF resume parsed with Gemini and saved!");
     } catch {
       toast.error("Failed to upload PDF resume.");
@@ -92,8 +100,10 @@ export function ResumeTailoringSection({
     startSaveMasterResume(async () => {
       const res = await updateMasterResumeJson(masterResumeText);
       if (res.success) {
+        const hasContent = Boolean(masterResumeText.trim());
+        onSavedMasterResumeChange(hasContent);
         toast.success(
-          masterResumeText.trim()
+          hasContent
             ? "Master resume JSON saved."
             : "Master resume cleared.",
         );
@@ -173,7 +183,14 @@ export function ResumeTailoringSection({
         description="Upload a PDF resume to auto-extract structured JSON using your Gemini key."
       >
         <div className="flex flex-wrap items-center gap-3">
-          <label className="border-border bg-background hover:bg-accent hover:text-accent-foreground inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors">
+          <label
+            className={cn(
+              "border-border bg-background focus-within:ring-ring inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-within:ring-2",
+              isParsingPdf || !isGeminiReady
+                ? "cursor-not-allowed opacity-50"
+                : "hover:bg-accent hover:text-accent-foreground cursor-pointer",
+            )}
+          >
             <FileUp className="size-4" />
             {isParsingPdf
               ? "Parsing PDF..."
@@ -183,7 +200,7 @@ export function ResumeTailoringSection({
             <input
               type="file"
               accept="application/pdf,.pdf"
-              className="hidden"
+              className="sr-only"
               disabled={isParsingPdf || !isGeminiReady}
               onChange={handleUploadPdfResume}
             />
@@ -199,7 +216,8 @@ export function ResumeTailoringSection({
         </div>
 
         <details
-          open={!isResumeReady}
+          open={isJsonEditorOpen}
+          onToggle={(e) => setIsJsonEditorOpen(e.currentTarget.open)}
           className="group border-border/70 rounded-lg border"
         >
           <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-medium select-none">
@@ -236,6 +254,7 @@ export function ResumeTailoringSection({
           <div className="grid gap-3 sm:grid-cols-2">
             <select
               id="preferredTrack"
+              aria-label="Preferred resume track"
               value={preferredTrack}
               onChange={(e) => setPreferredTrack(e.target.value as ResumeTrack)}
               className="border-input bg-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm focus-visible:ring-1 focus-visible:outline-none"

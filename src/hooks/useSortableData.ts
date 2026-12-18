@@ -55,8 +55,8 @@ export function useSortableData<T extends object>(
       const isANullish = valA === null || valA === undefined;
       const isBNullish = valB === null || valB === undefined;
       if (isANullish && isBNullish) return 0;
-      if (isANullish) return sortDirection === SortDirection.ASC ? -1 : 1;
-      if (isBNullish) return sortDirection === SortDirection.ASC ? 1 : -1;
+      if (isANullish) return 1;
+      if (isBNullish) return -1;
 
       let comparison = 0;
       const dateA = toDateTimestamp(valA);

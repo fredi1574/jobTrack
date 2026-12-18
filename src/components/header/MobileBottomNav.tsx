@@ -54,8 +54,12 @@ export default function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="bg-background/90 border-border/80 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
+      <div
+        aria-hidden="true"
+        className="bg-background/90 border-border/80 pointer-events-none absolute inset-0 -z-10 border-t backdrop-blur-md"
+      />
       <div className="grid h-16 grid-cols-4 items-center px-1">
         {NAV_LINKS.map((link) => {
           const isActive = pathname === link.href;

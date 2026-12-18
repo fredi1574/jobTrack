@@ -1,10 +1,24 @@
 import { LoginForm } from "@/components/auth/LoginForm";
 
 function sanitizeCallbackUrl(raw?: string): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+  if (
+    !raw ||
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.startsWith("/\\") ||
+    raw.includes("\\")
+  ) {
     return "/";
   }
-  return raw;
+  try {
+    const parsed = new URL(raw, "https://local.invalid");
+    if (parsed.origin !== "https://local.invalid") {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export default async function LoginPage({

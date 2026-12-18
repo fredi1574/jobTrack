@@ -1,10 +1,12 @@
 import { cn } from "@/lib/utils";
+import { useId } from "react";
 
 interface BrandLogoProps {
   className?: string;
 }
 
 export function BrandLogo({ className }: BrandLogoProps) {
+  const gradId = useId();
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -15,7 +17,7 @@ export function BrandLogo({ className }: BrandLogoProps) {
     >
       <defs>
         <linearGradient
-          id="jobtrack-logo-grad"
+          id={gradId}
           x1="6"
           y1="4"
           x2="58"
@@ -26,7 +28,7 @@ export function BrandLogo({ className }: BrandLogoProps) {
           <stop offset="100%" stopColor="#2563EB" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="16" fill="url(#jobtrack-logo-grad)" />
+      <rect width="64" height="64" rx="16" fill={`url(#${gradId})`} />
       <path
         d="M24 21V17.5C24 15.567 25.567 14 27.5 14H36.5C38.433 14 40 15.567 40 17.5V21"
         stroke="white"

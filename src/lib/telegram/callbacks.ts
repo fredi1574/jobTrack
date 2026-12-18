@@ -7,11 +7,12 @@ import { applicationsTag, settingsTag } from "@/lib/cache-tags";
 import {
   answerTelegramCallbackQuery,
   editTelegramMessage,
-  escapeTelegramMarkdown,
+  escapeTelegramHtml,
   type TelegramInlineButton,
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { recordStatusTransition } from "@/lib/status-history";
+import { ensureUrlProtocol } from "@/lib/utils";
 import {
   DEFAULT_RESUME_PREFERENCES,
   formatSeniorityLabel,
@@ -79,7 +80,7 @@ async function handleFiltersCallback(
       chatId,
       messageId,
       [
-        "*🎓 Select Seniority Levels*",
+        "<b>🎓 Select Seniority Levels</b>",
         "",
         "Tap levels to toggle them on/off. Unselected higher/lower levels are automatically excluded.",
       ].join("\n"),
@@ -110,7 +111,7 @@ async function handleFiltersCallback(
       chatId,
       messageId,
       [
-        "*🎓 Select Seniority Levels*",
+        "<b>🎓 Select Seniority Levels</b>",
         "",
         "Tap levels to toggle them on/off. Unselected higher/lower levels are automatically excluded.",
       ].join("\n"),
@@ -125,7 +126,7 @@ async function handleFiltersCallback(
       chatId,
       messageId,
       [
-        "*🏢 Select Work Modes*",
+        "<b>🏢 Select Work Modes</b>",
         "",
         "Tap modes to toggle them on/off. Leave none selected to allow all modes.",
       ].join("\n"),
@@ -156,7 +157,7 @@ async function handleFiltersCallback(
       chatId,
       messageId,
       [
-        "*🏢 Select Work Modes*",
+        "<b>🏢 Select Work Modes</b>",
         "",
         "Tap modes to toggle them on/off. Leave none selected to allow all modes.",
       ].join("\n"),
@@ -244,9 +245,9 @@ async function handleResumeCallback(
       chatId,
       messageId,
       [
-        "*🎯 Choose Preferred Resume Track*",
+        "<b>🎯 Choose Preferred Resume Track</b>",
         "",
-        "Select *Auto* to let Gemini pick the best track per job, or force a specific track for all tailored resumes.",
+        "Select <b>Auto</b> to let Gemini pick the best track per job, or force a specific track for all tailored resumes.",
       ].join("\n"),
       buildResumeTrackButtons(current.preferredTrack),
     );
@@ -359,11 +360,14 @@ async function handleJobAlertCallback(
     await editTelegramMessage(
       chatId,
       messageId,
-      "_This application was already removed from JobTrack._",
+      "<i>This application was already removed from JobTrack.</i>",
       [],
     );
     return;
   }
+
+  const safeJobUrl = ensureUrlProtocol(app.url);
+  const safeResumeUrl = ensureUrlProtocol(app.resumeUrl);
 
   if (action === "apply") {
     await prisma.application.update({
@@ -380,9 +384,9 @@ async function handleJobAlertCallback(
     await answerTelegramCallbackQuery(callbackId, "✅ Marked as Applied!");
 
     const linkRow: TelegramInlineButton[] = [];
-    if (app.url) linkRow.push({ text: "🔗 Open Job", url: app.url });
-    if (app.resumeUrl) {
-      linkRow.push({ text: "📄 Tailored CV", url: app.resumeUrl });
+    if (safeJobUrl) linkRow.push({ text: "🔗 Open Job", url: safeJobUrl });
+    if (safeResumeUrl) {
+      linkRow.push({ text: "📄 Tailored CV", url: safeResumeUrl });
     }
 
     const locationSuffix = app.location ? ` (${app.location})` : "";
@@ -390,8 +394,8 @@ async function handleJobAlertCallback(
       chatId,
       messageId,
       [
-        `*✅ Applied — ${escapeTelegramMarkdown(app.company)}*`,
-        `${escapeTelegramMarkdown(app.position)}${escapeTelegramMarkdown(locationSuffix)}`,
+        `<b>✅ Applied — ${escapeTelegramHtml(app.company)}</b>`,
+        `${escapeTelegramHtml(app.position)}${escapeTelegramHtml(locationSuffix)}`,
         `Updated in JobTrack on ${formatTodayUtc()}.`,
       ].join("\n"),
       linkRow.length > 0 ? [linkRow] : [],
@@ -421,9 +425,9 @@ async function handleJobAlertCallback(
       "https://job-track-five.vercel.app";
 
     const linkRow: TelegramInlineButton[] = [];
-    if (app.url) linkRow.push({ text: "🔗 Open Job", url: app.url });
-    if (app.resumeUrl) {
-      linkRow.push({ text: "📄 Tailored CV", url: app.resumeUrl });
+    if (safeJobUrl) linkRow.push({ text: "🔗 Open Job", url: safeJobUrl });
+    if (safeResumeUrl) {
+      linkRow.push({ text: "📄 Tailored CV", url: safeResumeUrl });
     }
 
     const actionRow: TelegramInlineButton[] = [
@@ -436,8 +440,8 @@ async function handleJobAlertCallback(
       chatId,
       messageId,
       [
-        `*📌 Saved for Later — ${escapeTelegramMarkdown(app.company)}*`,
-        `${escapeTelegramMarkdown(app.position)}${escapeTelegramMarkdown(locationSuffix)}`,
+        `<b>📌 Saved for Later — ${escapeTelegramHtml(app.company)}</b>`,
+        `${escapeTelegramHtml(app.position)}${escapeTelegramHtml(locationSuffix)}`,
         `Pinned under "To Apply" in JobTrack so you can apply later from the site.`,
       ].join("\n"),
       linkRow.length > 0 ? [linkRow, actionRow] : [actionRow],
@@ -445,19 +449,21 @@ async function handleJobAlertCallback(
     return;
   }
 
-  await prisma.application.delete({
-    where: { id: app.id },
+  const deleted = await prisma.application.deleteMany({
+    where: { id: app.id, UserId: userId },
   });
-  await safeDeleteBlob(app.resumeUrl);
-  revalidateTag(applicationsTag(userId));
+  if (deleted.count > 0) {
+    await safeDeleteBlob(app.resumeUrl);
+    revalidateTag(applicationsTag(userId));
+  }
 
   await answerTelegramCallbackQuery(callbackId, "❌ Removed from JobTrack.");
   await editTelegramMessage(
     chatId,
     messageId,
     [
-      `*❌ Skipped — ${escapeTelegramMarkdown(app.company)}*`,
-      escapeTelegramMarkdown(app.position),
+      `<b>❌ Skipped — ${escapeTelegramHtml(app.company)}</b>`,
+      escapeTelegramHtml(app.position),
       `Removed from your "To Apply" list.`,
     ].join("\n"),
     [],

@@ -16,6 +16,7 @@ import {
   saveScoredCache,
 } from "./lib/cache.mjs";
 import {
+  deletePdfFromVercelBlob,
   dispatchRunnerJob,
   generateTailoredPdf,
   logApplicationToJobTrack,
@@ -54,11 +55,15 @@ const DRY_RUN = cliArgs.includes("--dry-run") || process.env.DRY_RUN === "true";
 const NOTIFY_ON_EMPTY = process.env.NOTIFY_ON_EMPTY === "true";
 const TARGET_USER_ID = (process.env.TARGET_USER_ID || "").trim();
 const maxIdx = cliArgs.indexOf("--max");
-const MAX_JOBS = Number(
+const rawMaxJobs = Number(
   (maxIdx !== -1 ? cliArgs[maxIdx + 1] : null) ||
     process.env.MAX_JOBS_PER_RUN ||
     5,
 );
+const MAX_JOBS =
+  Number.isFinite(rawMaxJobs) && rawMaxJobs >= 1
+    ? Math.min(50, Math.round(rawMaxJobs))
+    : 5;
 const RAW_MIN_FIT_SCORE_OVERRIDE = (process.env.MIN_FIT_SCORE || "").trim();
 
 const BASE_URL = (process.env.JOBTRACK_BASE_URL || "http://localhost:3000")
@@ -143,7 +148,12 @@ async function processUserDiscovery({
   scoredCache,
   mode,
 }) {
-  const cachePrefix = userId ? `${userId}::` : "";
+  const profileHash = crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ masterResume, resumePreferences }))
+    .digest("hex")
+    .slice(0, 12);
+  const cachePrefix = `${userId ? `${userId}::` : ""}${profileHash}::`;
 
   const [linkedInJobs, remotiveJobs, geminiSearchJobs] = await Promise.all([
     discoverFromLinkedInForUser(resumePreferences, linkedInCache),
@@ -179,8 +189,7 @@ async function processUserDiscovery({
     if (!normUrl || seenUrls.has(normUrl) || seenKeys.has(normKey)) continue;
 
     const cacheKey = `${cachePrefix}${normUrl}`;
-    const cached =
-      scoredCache[cacheKey] || (!userId ? scoredCache[normUrl] : null);
+    const cached = scoredCache[cacheKey];
     if (cached && cached.score < minFitScore) {
       skippedFromCache += 1;
       seenUrls.add(normUrl);
@@ -286,6 +295,7 @@ async function processUserDiscovery({
       const resumeUrl = pdfExists
         ? await uploadPdfToVercelBlob(outPath, BLOB_TOKEN)
         : null;
+      const resumeFileLabel = pdfExists ? fileName : null;
 
       if (mode === "runner") {
         const res = await dispatchRunnerJob(
@@ -293,9 +303,13 @@ async function processUserDiscovery({
           userId,
           job,
           resumeUrl,
-          fileName,
+          resumeFileLabel,
         );
-        if (res.created) createdJobs.push(job);
+        if (res.created) {
+          createdJobs.push(job);
+        } else if (res.duplicate && resumeUrl) {
+          await deletePdfFromVercelBlob(resumeUrl, BLOB_TOKEN);
+        }
       } else {
         if (!API_KEY) {
           throw new Error("JOBTRACK_API_KEY is required for non-dry-run mode.");
@@ -304,7 +318,7 @@ async function processUserDiscovery({
           apiCtx,
           job,
           resumeUrl,
-          fileName,
+          resumeFileLabel,
         );
         if (res.created) {
           createdJobs.push({
@@ -312,6 +326,8 @@ async function processUserDiscovery({
             applicationId: res.application?.id || null,
             resumeUrl: resumeUrl || null,
           });
+        } else if (res.duplicate && resumeUrl) {
+          await deletePdfFromVercelBlob(resumeUrl, BLOB_TOKEN);
         }
       }
     }
@@ -366,7 +382,10 @@ async function main() {
     console.log(
       `[JobTrack Agent] Running in MULTI-USER runner mode (dryRun=${DRY_RUN}, maxJobs=${MAX_JOBS}).`,
     );
-    const data = await fetchJobTrackJson(`${BASE_URL}/api/v1/runner/users`, {
+    const runnerUsersUrl = TARGET_USER_ID
+      ? `${BASE_URL}/api/v1/runner/users?userId=${encodeURIComponent(TARGET_USER_ID)}`
+      : `${BASE_URL}/api/v1/runner/users`;
+    const data = await fetchJobTrackJson(runnerUsersUrl, {
       headers: { Authorization: `Bearer ${RUNNER_SECRET}` },
     });
     let users = Array.isArray(data.users) ? data.users : [];
@@ -390,10 +409,15 @@ async function main() {
     const triggerType = TARGET_USER_ID ? "manual" : "scheduled";
     for (const user of users) {
       const startedAt = new Date().toISOString();
+      const parsedOverride =
+        RAW_MIN_FIT_SCORE_OVERRIDE !== ""
+          ? Number(RAW_MIN_FIT_SCORE_OVERRIDE)
+          : Number.NaN;
       const overrideScore =
-        RAW_MIN_FIT_SCORE_OVERRIDE !== "" &&
-        Number.isFinite(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
-          ? Math.round(Number(RAW_MIN_FIT_SCORE_OVERRIDE))
+        Number.isFinite(parsedOverride) &&
+        parsedOverride >= 0 &&
+        parsedOverride <= 100
+          ? Math.round(parsedOverride)
           : user.minFitScore;
       try {
         const stats = await processUserDiscovery({
@@ -452,7 +476,10 @@ async function main() {
     if (!DRY_RUN) {
       saveScoredCache(scoredCache);
     }
-    if (TARGET_USER_ID && failedCount > 0) {
+    if (
+      (TARGET_USER_ID && failedCount > 0) ||
+      (users.length > 0 && failedCount === users.length)
+    ) {
       process.exitCode = 1;
     }
     return;

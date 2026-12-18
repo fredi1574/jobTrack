@@ -2,7 +2,10 @@ import "server-only";
 
 import { settingsTag } from "@/lib/cache-tags";
 import { triggerManualJobSearch } from "@/lib/job-search-trigger";
-import { sendTelegramDirectMessage } from "@/lib/notifications";
+import {
+  escapeTelegramHtml,
+  sendTelegramDirectMessage,
+} from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import {
   DEFAULT_RESUME_PREFERENCES,
@@ -10,6 +13,7 @@ import {
   RESUME_TRACKS,
   type ResumeTrack,
 } from "@/lib/resume-preferences";
+import { Prisma } from "@prisma/client";
 import { revalidateTag } from "next/cache";
 import {
   getUserResumePreferences,
@@ -28,7 +32,14 @@ import {
 } from "./menus";
 
 const UNLINKED_MESSAGE =
-  "Your Telegram Chat ID is not linked to a JobTrack account yet. Send `/id` to get your Chat ID and save it in JobTrack Settings.";
+  'Your Telegram account is not linked to JobTrack yet. Open JobTrack → <b>Settings</b> and click <b>Connect Telegram in 1 Click</b> to verify and link your account.';
+
+function clampListItems(items: string[], maxItems: number, maxLen: number): string[] {
+  return items
+    .map((item) => item.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
 
 async function handleFiltersCommand(
   chatId: number,
@@ -80,13 +91,14 @@ async function handleFiltersCommand(
     if (!arg) {
       await sendTelegramDirectMessage(
         chatId,
-        "Manage target roles:\n• `/filters roles devops, full stack, backend`\n• `/filters roles add sre`\n• `/filters roles remove frontend`\n• `/filters roles clear`",
+        "Manage target roles:\n• <code>/filters roles devops, full stack, backend</code>\n• <code>/filters roles add sre</code>\n• <code>/filters roles remove frontend</code>\n• <code>/filters roles clear</code>",
       );
       return;
     }
-    const nextRoles = updateStringListCommand(current.targetRoles, arg).slice(
-      0,
+    const nextRoles = clampListItems(
+      updateStringListCommand(current.targetRoles, arg),
       20,
+      60,
     );
     const saved = await saveUserResumePreferences(userId, {
       ...current,
@@ -104,14 +116,15 @@ async function handleFiltersCommand(
     if (!arg) {
       await sendTelegramDirectMessage(
         chatId,
-        "Manage excluded keywords:\n• `/filters exclude unpaid, sales, helpdesk`\n• `/filters exclude add php`\n• `/filters exclude remove intern`\n• `/filters exclude clear`",
+        "Manage excluded keywords:\n• <code>/filters exclude unpaid, sales, helpdesk</code>\n• <code>/filters exclude add php</code>\n• <code>/filters exclude remove intern</code>\n• <code>/filters exclude clear</code>",
       );
       return;
     }
-    const nextExclude = updateStringListCommand(
-      current.excludeRoles,
-      arg,
-    ).slice(0, 20);
+    const nextExclude = clampListItems(
+      updateStringListCommand(current.excludeRoles, arg),
+      20,
+      60,
+    );
     const saved = await saveUserResumePreferences(userId, {
       ...current,
       excludeRoles: nextExclude,
@@ -128,14 +141,15 @@ async function handleFiltersCommand(
     if (!arg) {
       await sendTelegramDirectMessage(
         chatId,
-        "Manage target locations (first location gets priority):\n• `/filters locations Tel Aviv, Ramat Gan, Herzliya, Israel`\n• `/filters locations add Petah Tikva`\n• `/filters locations remove Haifa`\n• `/filters locations clear`",
+        "Manage target locations (first location gets priority):\n• <code>/filters locations Tel Aviv, Ramat Gan, Herzliya, Israel</code>\n• <code>/filters locations add Petah Tikva</code>\n• <code>/filters locations remove Haifa</code>\n• <code>/filters locations clear</code>",
       );
       return;
     }
-    const nextLocations = updateStringListCommand(
-      current.targetLocations,
-      arg,
-    ).slice(0, 20);
+    const nextLocations = clampListItems(
+      updateStringListCommand(current.targetLocations, arg),
+      20,
+      60,
+    );
     const saved = await saveUserResumePreferences(userId, {
       ...current,
       targetLocations: nextLocations,
@@ -153,7 +167,7 @@ async function handleFiltersCommand(
     if (normalized !== "on" && normalized !== "off") {
       await sendTelegramDirectMessage(
         chatId,
-        "Use `/filters gemini on` or `/filters gemini off`.",
+        "Use <code>/filters gemini on</code> or <code>/filters gemini off</code>.",
       );
       return;
     }
@@ -174,7 +188,7 @@ async function handleFiltersCommand(
 
   await sendTelegramDirectMessage(
     chatId,
-    "Unknown `/filters` subcommand. Send `/filters` to open the menu.",
+    "Unknown <code>/filters</code> subcommand. Send <code>/filters</code> to open the menu.",
   );
 }
 
@@ -228,7 +242,7 @@ async function handleResumeCommand(
     if (!RESUME_TRACKS.includes(candidate)) {
       await sendTelegramDirectMessage(
         chatId,
-        `Choose a track: ${RESUME_TRACKS.map((t) => `\`${t}\``).join(", ")}.\nExample: \`/resume track devops\``,
+        `Choose a track: ${RESUME_TRACKS.map((t) => `<code>${t}</code>`).join(", ")}.\nExample: <code>/resume track devops</code>`,
         buildResumeTrackButtons(current.preferredTrack),
       );
       return;
@@ -253,7 +267,7 @@ async function handleResumeCommand(
     if (normalized !== "on" && normalized !== "off") {
       await sendTelegramDirectMessage(
         chatId,
-        "Use `/resume summary on` or `/resume summary off`.",
+        "Use <code>/resume summary on</code> or <code>/resume summary off</code>.",
       );
       return;
     }
@@ -276,7 +290,7 @@ async function handleResumeCommand(
     if (!arg) {
       await sendTelegramDirectMessage(
         chatId,
-        "Send `/resume headline <your custom headline>` or `/resume headline clear`.",
+        "Send <code>/resume headline &lt;your custom headline&gt;</code> or <code>/resume headline clear</code>.",
       );
       return;
     }
@@ -301,7 +315,7 @@ async function handleResumeCommand(
     if (!arg) {
       await sendTelegramDirectMessage(
         chatId,
-        "Send `/resume note <instructions for Gemini>` or `/resume note clear`.\nExample: `/resume note Emphasize Docker, CI/CD, and Terraform; keep summary under 2 sentences`",
+        "Send <code>/resume note &lt;instructions for Gemini&gt;</code> or <code>/resume note clear</code>.\nExample: <code>/resume note Emphasize Docker, CI/CD, and Terraform; keep summary under 2 sentences</code>",
       );
       return;
     }
@@ -327,19 +341,20 @@ async function handleResumeCommand(
         chatId,
         [
           "Manage highlighted skills with:",
-          "• `/resume skills Docker, Kubernetes, Terraform` (replace list)",
-          "• `/resume skills add AWS`",
-          "• `/resume skills remove AWS`",
-          "• `/resume skills clear`",
+          "• <code>/resume skills Docker, Kubernetes, Terraform</code> (replace list)",
+          "• <code>/resume skills add AWS</code>",
+          "• <code>/resume skills remove AWS</code>",
+          "• <code>/resume skills clear</code>",
         ].join("\n"),
       );
       return;
     }
 
-    const nextSkills = updateStringListCommand(
-      current.highlightedSkills,
-      arg,
-    ).slice(0, 15);
+    const nextSkills = clampListItems(
+      updateStringListCommand(current.highlightedSkills, arg),
+      15,
+      40,
+    );
     const saved = await saveUserResumePreferences(userId, {
       ...current,
       highlightedSkills: nextSkills,
@@ -354,7 +369,7 @@ async function handleResumeCommand(
 
   await sendTelegramDirectMessage(
     chatId,
-    "Unknown `/resume` subcommand. Send `/resume` to open the menu.",
+    "Unknown <code>/resume</code> subcommand. Send <code>/resume</code> to open the menu.",
   );
 }
 
@@ -393,7 +408,7 @@ async function handleMinScoreCommand(
   ) {
     await sendTelegramDirectMessage(
       chatId,
-      "Please provide a whole number between `0` and `100`, e.g. `/minscore 65`.",
+      "Please provide a whole number between <code>0</code> and <code>100</code>, e.g. <code>/minscore 65</code>.",
     );
     return;
   }
@@ -441,7 +456,7 @@ export async function handleTelegramMessage(
     ) {
       await sendTelegramDirectMessage(
         chatId,
-        "⚠️ This connection link has expired or is invalid. Please click *Connect in 1 Click* again in JobTrack Settings.",
+        "⚠️ This connection link has expired or is invalid. Please click <b>Connect Telegram in 1 Click</b> again in JobTrack Settings.",
       );
       return true;
     }
@@ -463,24 +478,41 @@ export async function handleTelegramMessage(
       return true;
     }
 
-    await prisma.user.update({
-      where: { id: targetUser.id },
-      data: {
-        telegramChatId: chatIdStr,
-        telegramLinkToken: null,
-        telegramLinkTokenExpiresAt: null,
-      },
-    });
+    try {
+      await prisma.user.update({
+        where: { id: targetUser.id },
+        data: {
+          telegramChatId: chatIdStr,
+          telegramLinkToken: null,
+          telegramLinkTokenExpiresAt: null,
+        },
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        await sendTelegramDirectMessage(
+          chatId,
+          "⚠️ This Telegram account is already linked to a different JobTrack user. Disconnect it there first, then try again.",
+        );
+        return true;
+      }
+      throw err;
+    }
     revalidateTag(settingsTag(targetUser.id));
 
+    const displayUser = escapeTelegramHtml(
+      targetUser.name || targetUser.email,
+    );
     await sendTelegramDirectMessage(
       chatId,
       [
-        "*✅ Telegram Connected!*",
+        "<b>✅ Telegram Connected!</b>",
         "",
-        `Your Telegram is now linked to your JobTrack account (${targetUser.name || targetUser.email}).`,
+        `Your Telegram is now linked to your JobTrack account (${displayUser}).`,
         "",
-        "Try `/search` to run a job search right now, `/filters` to edit your criteria, `/minscore` to set your AI match threshold, or `/resume` to customize resume tailoring.",
+        "Try <code>/search</code> to run a job search right now, <code>/filters</code> to edit your criteria, <code>/minscore</code> to set your AI match threshold, or <code>/resume</code> to customize resume tailoring.",
       ].join("\n"),
     );
     return true;
@@ -490,16 +522,17 @@ export async function handleTelegramMessage(
     const appUrl =
       process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, "") ||
       "https://job-track-five.vercel.app";
+    const settingsUrl = escapeTelegramHtml(`${appUrl}/settings`);
     await sendTelegramDirectMessage(
       chatId,
       [
-        "*Welcome to JobTrack Alerts!* 👋",
+        "<b>Welcome to JobTrack Alerts!</b> 👋",
         "",
-        `Your numeric Telegram Chat ID is: \`${chatId}\``,
+        `Your numeric Telegram Chat ID is: <code>${chatId}</code>`,
         "",
-        `Tap the number above to copy it, paste it into JobTrack → *Settings* (${appUrl}/settings), and click *Save Telegram Settings*.`,
+        `To link this chat securely, open <a href="${settingsUrl}">JobTrack Settings</a> and click <b>Connect Telegram in 1 Click</b>.`,
         "",
-        "Tip: Send `/search` to run a job search now, `/filters` to edit your search criteria, `/minscore` to adjust your AI match threshold, or `/resume` to customize your tailored resume preferences.",
+        "Tip: Send <code>/search</code> to run a job search now, <code>/filters</code> to edit your search criteria, <code>/minscore</code> to adjust your AI match threshold, or <code>/resume</code> to customize your tailored resume preferences.",
       ].join("\n"),
     );
     return true;
@@ -509,13 +542,13 @@ export async function handleTelegramMessage(
     await sendTelegramDirectMessage(
       chatId,
       [
-        "*JobTrack Bot Commands* 🤖",
+        "<b>JobTrack Bot Commands</b> 🤖",
         "",
-        "• `/search` — Run an on-demand job search right now",
-        "• `/filters` — View & edit job search criteria (seniority, work modes, roles, locations, Gemini Web Search)",
-        "• `/resume` — View & customize resume track, AI summary, headline, highlighted skills, and AI note",
-        "• `/minscore` — View or change your minimum AI job match score (0–100)",
-        "• `/id` — Show your numeric Telegram Chat ID",
+        "• <code>/search</code> — Run an on-demand job search right now",
+        "• <code>/filters</code> — View &amp; edit job search criteria (seniority, work modes, roles, locations, Gemini Web Search)",
+        "• <code>/resume</code> — View &amp; customize resume track, AI summary, headline, highlighted skills, and AI note",
+        "• <code>/minscore</code> — View or change your minimum AI job match score (0–100)",
+        "• <code>/id</code> — Show your numeric Telegram Chat ID",
       ].join("\n"),
     );
     return true;
@@ -532,8 +565,8 @@ export async function handleTelegramMessage(
     await sendTelegramDirectMessage(
       chatId,
       result.ok
-        ? `🔍 *Job search started!*\n\n${result.message}`
-        : `⚠️ ${result.error || "Could not start job search."}`,
+        ? `🔍 <b>Job search started!</b>\n\n${escapeTelegramHtml(result.message || "")}`
+        : `⚠️ ${escapeTelegramHtml(result.error || "Could not start job search.")}`,
     );
     return true;
   }

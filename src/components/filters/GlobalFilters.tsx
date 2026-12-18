@@ -41,6 +41,9 @@ interface GlobalFiltersProps {
   sortDirection?: typeof SortDirection.ASC | typeof SortDirection.DESC;
   onSort?: (column: SortColumnKey) => void;
   showMobileSort?: boolean;
+  staleOnly?: boolean;
+  onClearStale?: () => void;
+  onResetAll?: () => void;
 }
 
 export default function GlobalFilters({
@@ -53,11 +56,15 @@ export default function GlobalFilters({
   sortDirection = SortDirection.DESC,
   onSort,
   showMobileSort = false,
+  staleOnly = false,
+  onClearStale,
+  onResetAll,
 }: GlobalFiltersProps) {
   const hasActiveFilters = Boolean(
     currentFilters.status ||
       currentFilters.location ||
-      currentFilters.searchTerm.trim(),
+      currentFilters.searchTerm.trim() ||
+      staleOnly,
   );
 
   const handleStatusChange = (value: string) => {
@@ -84,6 +91,10 @@ export default function GlobalFilters({
   };
 
   const handleResetFilters = () => {
+    if (onResetAll) {
+      onResetAll();
+      return;
+    }
     onFilterChange({
       status: "",
       location: "",
@@ -108,9 +119,9 @@ export default function GlobalFilters({
             {totalCount === 1 ? "application" : "applications"}
           </p>
 
-          {/* Mobile Sort Control (< sm) */}
+          {/* Mobile Sort Control (< md) */}
           {showMobileSort && onSort && (
-            <div className="flex items-center gap-1 sm:hidden">
+            <div className="flex items-center gap-1 md:hidden">
               <Select
                 value={(sortColumn as string) || "appliedAt"}
                 onValueChange={(value) => onSort(value as SortColumnKey)}
@@ -279,6 +290,19 @@ export default function GlobalFilters({
                 onClick={() => handleSearchChange("")}
                 aria-label="Remove search filter"
                 className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
+          {staleOnly && onClearStale && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+              Stale (7+ days)
+              <button
+                type="button"
+                onClick={onClearStale}
+                aria-label="Remove stale filter"
+                className="cursor-pointer rounded-full p-0.5 hover:bg-amber-500/20"
               >
                 <X className="size-3" />
               </button>

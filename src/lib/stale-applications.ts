@@ -1,4 +1,4 @@
-export const STALE_STATUSES = ["Applied", "Interview"] as const;
+export const STALE_STATUSES = ["Applied", "Assessment", "Interview"] as const;
 export const STALE_THRESHOLD_DAYS = 7;
 
 export function isApplicationStale(

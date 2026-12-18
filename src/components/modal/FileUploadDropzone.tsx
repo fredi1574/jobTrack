@@ -14,6 +14,7 @@ interface FileUploadDropzoneProps {
   currentFileUrl?: string | null;
   currentFileName?: string;
   onFileRemoved?: () => void;
+  onFileChange?: (file: File | null) => void;
   required?: boolean;
 }
 
@@ -33,9 +34,11 @@ export default function FileUploadDropzone({
   currentFileUrl,
   currentFileName = "View current file",
   onFileRemoved,
+  onFileChange,
   required = false,
 }: FileUploadDropzoneProps): React.ReactElement {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const maxSizeInBytes = maxSizeMB * 1024 * 1024;
 
@@ -59,9 +62,8 @@ export default function FileUploadDropzone({
       .join(", ");
   };
 
-  const handleFileChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
+  const acceptSelectedFile = useCallback(
+    (file: File | null | undefined) => {
       if (file) {
         if (file.size > maxSizeInBytes) {
           toast.error(
@@ -71,30 +73,67 @@ export default function FileUploadDropzone({
             fileInputRef.current.value = "";
           }
           setSelectedFile(null);
+          onFileChange?.(null);
           return;
         }
         setSelectedFile(file);
+        onFileChange?.(file);
 
         if (currentFileUrl && onFileRemoved) {
           onFileRemoved();
         }
       } else {
         setSelectedFile(null);
+        onFileChange?.(null);
       }
     },
-    [maxSizeMB, onFileRemoved, currentFileUrl, maxSizeInBytes],
+    [maxSizeMB, onFileRemoved, onFileChange, currentFileUrl, maxSizeInBytes],
+  );
+
+  const handleFileChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      acceptSelectedFile(event.target.files?.[0]);
+    },
+    [acceptSelectedFile],
+  );
+
+  const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(true);
+  }, []);
+
+  const handleDragLeave = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        setIsDragging(false);
+      }
+    },
+    [],
+  );
+
+  const handleDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      setIsDragging(false);
+      const droppedFile = event.dataTransfer.files?.[0];
+      if (droppedFile) {
+        acceptSelectedFile(droppedFile);
+      }
+    },
+    [acceptSelectedFile],
   );
 
   const handleRemoveFile = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
       setSelectedFile(null);
+      onFileChange?.(null);
 
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     },
-    [],
+    [onFileChange],
   );
 
   const displayMode = selectedFile
@@ -113,12 +152,17 @@ export default function FileUploadDropzone({
         {label} {required && <span className="text-red-500">*</span>}
       </Label>
       <div
-        className={`flex w-full items-center justify-center rounded-lg border-2 border-dashed border-gray-300 transition-colors dark:border-gray-600 ${
-          displayMode === "selected"
-            ? "border-blue-300 bg-blue-50 dark:bg-indigo-950/30"
-            : displayMode === "current"
-              ? "border-green-300 bg-green-50 dark:border-green-700 dark:bg-green-900/30"
-              : "bg-gray-50 hover:bg-gray-100 dark:bg-gray-700/30 dark:hover:bg-gray-700/50"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`focus-within:ring-ring flex w-full items-center justify-center rounded-lg border-2 border-dashed border-gray-300 transition-colors focus-within:ring-2 dark:border-gray-600 ${
+          isDragging
+            ? "border-primary bg-primary/5"
+            : displayMode === "selected"
+              ? "border-blue-300 bg-blue-50 dark:bg-indigo-950/30"
+              : displayMode === "current"
+                ? "border-green-300 bg-green-50 dark:border-green-700 dark:bg-green-900/30"
+                : "bg-gray-50 hover:bg-gray-100 dark:bg-gray-700/30 dark:hover:bg-gray-700/50"
         }`}
       >
         {displayMode === "dropzone" && (
@@ -161,16 +205,13 @@ export default function FileUploadDropzone({
         {displayMode === "current" && currentFileUrl && (
           <div className="flex h-32 w-full flex-col items-center justify-center gap-2 p-4 text-center">
             <FileText className="h-8 w-8 text-green-600 dark:text-green-400" />
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-              {currentFileName}
-            </p>
             <a
               href={currentFileUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-blue-600 hover:underline dark:text-blue-400"
+              className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
-              ({currentFileName})
+              {currentFileName}
             </a>
             <label
               htmlFor={id}
@@ -187,7 +228,7 @@ export default function FileUploadDropzone({
           name={name}
           type="file"
           accept={accept}
-          className="hidden"
+          className="sr-only"
           onChange={handleFileChange}
         />
       </div>

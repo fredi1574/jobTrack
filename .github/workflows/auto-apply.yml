@@ -17,6 +17,13 @@ on:
         default: "false"
         type: string
 
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-apply-${{ inputs.application_id }}
+  cancel-in-progress: false
+
 jobs:
   auto-apply:
     runs-on: ubuntu-latest
@@ -40,6 +47,7 @@ jobs:
 
       - name: Run Auto-Apply script
         env:
+          JOBTRACK_BASE_URL: ${{ secrets.JOBTRACK_BASE_URL }}
           JOBTRACK_API_URL: ${{ secrets.JOBTRACK_API_URL }}
           JOBTRACK_RUNNER_SECRET: ${{ secrets.JOBTRACK_RUNNER_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

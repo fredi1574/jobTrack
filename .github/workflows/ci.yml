@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -35,6 +42,14 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Build application
+        env:
+          NEXTAUTH_SECRET: ci-build-secret-placeholder
+          NEXTAUTH_URL: http://127.0.0.1:3000
+          NEON_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          NEON_DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/ci
+        run: npm run build
 
   e2e:
     runs-on: ubuntu-latest
@@ -67,3 +82,13 @@ jobs:
           NEON_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
           NEON_DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/ci
         run: npm run test:e2e
+
+      - name: Upload Playwright failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -33,6 +33,29 @@ describe("stale-applications", () => {
     ).toBe(false);
   });
 
+  it("marks Assessment and Interview applications older than 7 days as stale", () => {
+    expect(
+      isApplicationStale(
+        {
+          status: "Assessment",
+          appliedAt: new Date("2026-12-01T12:00:00Z"),
+          lastStatusChangeDate: new Date("2026-12-08T12:00:00Z"),
+        },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isApplicationStale(
+        {
+          status: "Interview",
+          appliedAt: new Date("2026-12-01T12:00:00Z"),
+          lastStatusChangeDate: new Date("2026-12-08T12:00:00Z"),
+        },
+        now,
+      ),
+    ).toBe(true);
+  });
+
   it("ignores terminal statuses like Offer or Rejected", () => {
     expect(
       isApplicationStale(

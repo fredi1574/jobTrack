@@ -67,4 +67,14 @@ describe("prepareApplicationsForCsv", () => {
       appliedAt: "",
     });
   });
+
+  it("preserves exact UTC calendar day for UTC-midnight appliedAt dates", () => {
+    const rows = prepareApplicationsForCsv([
+      makeApplication({
+        appliedAt: new Date("2026-03-01T00:00:00.000Z"),
+      }),
+    ]);
+
+    expect(rows[0]?.appliedAt).toBe("2026-03-01");
+  });
 });

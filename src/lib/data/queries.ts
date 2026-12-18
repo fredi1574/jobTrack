@@ -24,6 +24,7 @@ function hydrateApplicationDates(app: Application): Application {
       ? new Date(app.lastStatusChangeDate)
       : null,
     interviewDate: app.interviewDate ? new Date(app.interviewDate) : null,
+    lastRemindedAt: app.lastRemindedAt ? new Date(app.lastRemindedAt) : null,
   };
 }
 
@@ -52,11 +53,7 @@ function getCachedApplications(userId: string) {
         },
         orderBy: [{ pinned: "desc" }, { appliedAt: "desc" }],
       });
-      // Keep list payload light: full notes are loaded on-demand in ApplicationDetailSheet.
-      return rows.map((row) => ({
-        ...row,
-        notes: row.notes ? row.notes.slice(0, 180) : null,
-      }));
+      return rows;
     },
     ["user-applications", userId],
     {
@@ -156,16 +153,14 @@ export async function getCurrentUserApplications(): Promise<Application[]> {
 function getCachedInterviewedApplicationIds(userId: string) {
   return unstable_cache(
     async () => {
-      const rows = await prisma.applicationStatusHistory
-        .findMany({
-          where: {
-            application: { UserId: userId },
-            toStatus: { in: ["Interview", "Offer"] },
-          },
-          select: { applicationId: true },
-          distinct: ["applicationId"],
-        })
-        .catch(() => []);
+      const rows = await prisma.applicationStatusHistory.findMany({
+        where: {
+          application: { UserId: userId },
+          toStatus: { in: ["Interview", "Offer"] },
+        },
+        select: { applicationId: true },
+        distinct: ["applicationId"],
+      });
       return rows.map((r) => r.applicationId);
     },
     ["user-interviewed-app-ids", userId],
@@ -204,14 +199,30 @@ export async function getCurrentUserContacts(): Promise<Contact[]> {
   }
 }
 
+function getCachedUserCurrency(userId: string) {
+  return unstable_cache(
+    async () => {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { currency: true },
+      });
+      return normalizeCurrency(user?.currency);
+    },
+    ["user-currency", userId],
+    {
+      revalidate: QUERY_REVALIDATE_SECONDS,
+      tags: [settingsTag(userId)],
+    },
+  )();
+}
+
 export async function getCurrentUserCurrency(): Promise<CurrencyCode> {
   const session = await getServerAuthSession();
   const userId = session?.user?.id;
   if (!userId) return "ILS";
 
   try {
-    const { user } = await getCachedRawAgentSettings(userId);
-    return normalizeCurrency(user?.currency);
+    return await getCachedUserCurrency(userId);
   } catch {
     return "ILS";
   }

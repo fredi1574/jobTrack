@@ -13,6 +13,13 @@ async function getSessionToken(request: NextRequest) {
   const hasSecureCookie =
     request.cookies.has("__Secure-next-auth.session-token") ||
     request.cookies.has("__Secure-next-auth.session-token.0");
+  const hasPlainCookie =
+    request.cookies.has("next-auth.session-token") ||
+    request.cookies.has("next-auth.session-token.0");
+
+  if (!hasSecureCookie && !hasPlainCookie) {
+    return null;
+  }
 
   const primary = await getToken({
     req: request,
@@ -29,7 +36,7 @@ async function getSessionToken(request: NextRequest) {
 }
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
   const token = await getSessionToken(request);
 
   // If NEXTAUTH_SECRET is missing in this runtime, fall back to Server Component
@@ -43,7 +50,7 @@ export async function middleware(request: NextRequest) {
   );
   if (isProtected && !token) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 

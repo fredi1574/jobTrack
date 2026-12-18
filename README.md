@@ -29,7 +29,7 @@
 | **Backend** | Next.js Server Actions & Route Handlers, Zod, NextAuth.js |
 | **Database & Storage** | Neon PostgreSQL, Prisma ORM, Vercel Blob |
 | **AI & Automation** | Google Gemini API, GitHub Actions, Telegram Bot API |
-| **Testing & Quality** | Vitest, TypeScript, ESLint, GitHub Actions CI |
+| **Testing & Quality** | Vitest, Playwright, TypeScript, ESLint, GitHub Actions CI |
 
 ---
 
@@ -56,8 +56,26 @@
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start Next.js dev server with Turbopack |
-| `npm run build` | Generate Prisma client, deploy migrations, and build for production |
+| `npm run build` | Generate Prisma client, run migrations on Vercel production (`VERCEL_ENV=production`), and build Next.js |
+| `npm run db:migrate:deploy` | Manually apply pending Prisma migrations to the configured database |
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint across the codebase |
 | `npm test` | Run Vitest unit test suite |
+| `npm run test:e2e` | Run Playwright end-to-end smoke tests |
 | `node agent/discover-jobs.mjs --dry-run` | Run the job discovery agent locally without writing to JobTrack |
+
+---
+
+## 🔐 GitHub Actions Secrets
+
+To run the scheduled discovery (`daily-job-agent.yml`) and auto-apply (`auto-apply.yml`) workflows, configure these repository secrets:
+
+| Secret | Workflow(s) | Purpose |
+|--------|-------------|---------|
+| `JOBTRACK_BASE_URL` | `daily-job-agent`, `auto-apply` | Public URL of your deployed JobTrack instance |
+| `JOBTRACK_RUNNER_SECRET` | `daily-job-agent`, `auto-apply` | Shared bearer token matching Vercel's `JOBTRACK_RUNNER_SECRET` |
+| `BLOB_READ_WRITE_TOKEN` | `daily-job-agent` | Vercel Blob token for uploading tailored PDF resumes |
+| `GEMINI_API_KEY` | `daily-job-agent` *(single-user fallback)* | Optional fallback Gemini key if not using multi-user BYOK |
+| `JOBTRACK_API_KEY` | `daily-job-agent` *(single-user fallback)* | Optional personal API key for single-user mode |
+| `MASTER_RESUME_JSON_B64` | `daily-job-agent` *(single-user fallback)* | Base64-encoded `master-resume.json` for single-user mode |
+| `GEMINI_MODEL` | `daily-job-agent` *(optional)* | Override default Gemini model (`gemini-3.5-flash-lite`) |

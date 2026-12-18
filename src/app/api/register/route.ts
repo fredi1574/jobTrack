@@ -5,6 +5,7 @@ import {
   rateLimitResponse,
 } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validations";
+import { Prisma } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { NextResponse } from "next/server";
 
@@ -92,6 +93,15 @@ export async function POST(req: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: "An account with this email already exists." },
+        { status: 409 },
+      );
+    }
     console.error("Registration Error:", error);
     return NextResponse.json(
       { error: "Something went wrong during registration." },

@@ -20,7 +20,7 @@ const patchAgentApplicationSchema = z.object({
   notes: z.string().trim().max(10000).optional().nullable(),
   appendNote: z.string().trim().min(1).max(4000).optional(),
   jobSource: z.string().trim().max(200).optional().nullable(),
-  salary: z.number().int().positive().optional().nullable(),
+  salary: z.number().int().positive().max(2_147_483_647).optional().nullable(),
   interviewDate: z.string().datetime().optional().nullable(),
   pinned: z.boolean().optional(),
   notify: z.boolean().optional().default(false),
@@ -34,18 +34,26 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const { id } = await context.params;
 
-  const application = await prisma.application.findFirst({
-    where: { id, UserId: auth.userId },
-  });
+  try {
+    const application = await prisma.application.findFirst({
+      where: { id, UserId: auth.userId },
+    });
 
-  if (!application) {
+    if (!application) {
+      return NextResponse.json(
+        { error: "Application not found." },
+        { status: 404 },
+      );
+    }
+
+    return NextResponse.json({ application });
+  } catch (error) {
+    console.error("GET /api/v1/applications/[id] error:", error);
     return NextResponse.json(
-      { error: "Application not found." },
-      { status: 404 },
+      { error: "Failed to fetch application." },
+      { status: 500 },
     );
   }
-
-  return NextResponse.json({ application });
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
@@ -75,9 +83,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const existing = await prisma.application.findFirst({
-    where: { id, UserId: auth.userId },
-  });
+  let existing;
+  try {
+    existing = await prisma.application.findFirst({
+      where: { id, UserId: auth.userId },
+    });
+  } catch (error) {
+    console.error("PATCH /api/v1/applications/[id] lookup error:", error);
+    return NextResponse.json(
+      { error: "Failed to load application." },
+      { status: 500 },
+    );
+  }
 
   if (!existing) {
     return NextResponse.json(
@@ -110,15 +127,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   if (data.notes !== undefined) {
     updateData.notes = data.notes;
   } else if (data.appendNote) {
-    updateData.notes = existing.notes
+    const combined = existing.notes
       ? `${existing.notes}\n\n${data.appendNote}`
       : data.appendNote;
+    updateData.notes = combined.slice(0, 10_000);
   }
 
   if (data.status !== undefined) {
     updateData.status = data.status;
     if (data.status !== existing.status) {
       updateData.lastStatusChangeDate = new Date();
+      if (data.status !== "Interview" && data.interviewDate === undefined) {
+        updateData.interviewDate = null;
+      }
     }
   }
 
@@ -181,12 +202,13 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
     }
 
-    await prisma.application.delete({
-      where: { id: existing.id },
+    const deleted = await prisma.application.deleteMany({
+      where: { id: existing.id, UserId: auth.userId },
     });
-    await safeDeleteBlob(existing.resumeUrl);
-
-    revalidateTag(applicationsTag(auth.userId));
+    if (deleted.count > 0) {
+      await safeDeleteBlob(existing.resumeUrl);
+      revalidateTag(applicationsTag(auth.userId));
+    }
     return NextResponse.json({ deleted: true, id });
   } catch (error) {
     console.error("DELETE /api/v1/applications/[id] error:", error);

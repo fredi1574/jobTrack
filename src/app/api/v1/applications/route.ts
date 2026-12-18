@@ -3,6 +3,7 @@ import { applicationsTag } from "@/lib/cache-tags";
 import { formatSalary } from "@/lib/currency";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { recordStatusTransition } from "@/lib/status-history";
 import { ensureUrlProtocol } from "@/lib/utils";
 import { applicationStatusSchema } from "@/lib/validations";
 import { Prisma } from "@prisma/client";
@@ -19,7 +20,7 @@ const createAgentApplicationSchema = z.object({
   resumeUrl: z.string().trim().max(2000).optional().nullable(),
   notes: z.string().trim().max(10000).optional().nullable(),
   jobSource: z.string().trim().max(200).optional().nullable(),
-  salary: z.number().int().positive().optional().nullable(),
+  salary: z.number().int().positive().max(2_147_483_647).optional().nullable(),
   appliedAt: z.string().datetime().optional(),
   interviewDate: z.string().datetime().optional().nullable(),
   pinned: z.boolean().optional().default(false),
@@ -171,6 +172,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    await recordStatusTransition(application.id, null, data.status);
     revalidateTag(applicationsTag(auth.userId));
 
     let notification = null;

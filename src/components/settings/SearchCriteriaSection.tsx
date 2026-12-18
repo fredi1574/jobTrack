@@ -31,7 +31,6 @@ import { formatUtcDate, parseCsv, type AgentRunItem } from "./types";
 
 interface SearchCriteriaSectionProps {
   preferences: ResumePreferences;
-  savedChatId: string;
   initialMinFitScore: number;
   initialCurrency: CurrencyCode;
   agentRuns: AgentRunItem[];
@@ -40,7 +39,6 @@ interface SearchCriteriaSectionProps {
 
 export function SearchCriteriaSection({
   preferences,
-  savedChatId,
   initialMinFitScore,
   initialCurrency,
   agentRuns,
@@ -107,46 +105,58 @@ export function SearchCriteriaSection({
     }
 
     startSave(async () => {
-      const [prefRes, scoreRes] = await Promise.all([
-        updateResumePreferences({
-          ...preferences,
-          targetRoles: parseCsv(targetRolesText),
-          excludeRoles: parseCsv(excludeRolesText),
-          targetLocations: parseCsv(targetLocationsText),
-          seniorityLevels,
-          workModes,
-          enableGeminiSearch,
-        }),
-        updateNotificationSettings({
-          telegramChatId: savedChatId,
-          agentMinFitScore: parsedScore,
-        }),
-      ]);
+      try {
+        const [prefRes, scoreRes] = await Promise.all([
+          updateResumePreferences({
+            ...preferences,
+            targetRoles: parseCsv(targetRolesText),
+            excludeRoles: parseCsv(excludeRolesText),
+            targetLocations: parseCsv(targetLocationsText),
+            seniorityLevels,
+            workModes,
+            enableGeminiSearch,
+          }),
+          updateNotificationSettings({
+            agentMinFitScore: parsedScore,
+          }),
+        ]);
 
-      if (prefRes.success && prefRes.resumePreferences && scoreRes.success) {
-        syncFields(prefRes.resumePreferences);
-        toast.success(
-          "Search criteria saved (synced with Telegram /filters & /minscore).",
-        );
-      } else {
-        toast.error(
-          (!prefRes.success && prefRes.error) ||
-            (!scoreRes.success && scoreRes.error) ||
-            "Failed to save search criteria.",
-        );
+        if (prefRes.success && prefRes.resumePreferences) {
+          syncFields(prefRes.resumePreferences);
+        }
+
+        if (prefRes.success && scoreRes.success) {
+          toast.success(
+            "Search criteria saved (synced with Telegram /filters & /minscore).",
+          );
+        } else {
+          toast.error(
+            (!prefRes.success && prefRes.error) ||
+              (!scoreRes.success && scoreRes.error) ||
+              "Failed to save search criteria.",
+          );
+        }
+      } catch {
+        toast.error("Failed to save search criteria.");
       }
     });
   };
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
+    const prevCurrency = currency;
     setCurrency(nextCurrency);
     startSaveCurrency(async () => {
-      const res = await updateCurrency(nextCurrency);
-      if (res.success) {
-        toast.success(`Display currency set to ${nextCurrency}.`);
-      } else {
-        setCurrency(currency);
-        toast.error(res.error || "Failed to update currency.");
+      try {
+        const res = await updateCurrency(nextCurrency);
+        if (res.success) {
+          toast.success(`Display currency set to ${nextCurrency}.`);
+        } else {
+          setCurrency(prevCurrency);
+          toast.error(res.error || "Failed to update currency.");
+        }
+      } catch {
+        setCurrency(prevCurrency);
+        toast.error("Failed to update currency.");
       }
     });
   };
@@ -340,6 +350,7 @@ export function SearchCriteriaSection({
       >
         <select
           id="salaryCurrency"
+          aria-label="Salary currency"
           value={currency}
           disabled={isSavingCurrency}
           onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}

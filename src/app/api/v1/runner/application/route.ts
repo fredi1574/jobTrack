@@ -4,6 +4,20 @@ import { authenticateRunnerRequest } from "@/lib/runner-auth";
 import { recordStatusTransition } from "@/lib/status-history";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+
+const runnerOutcomeSchema = z.object({
+  applicationId: z.string().trim().min(1).max(100),
+  userId: z.string().trim().min(1).max(100),
+  outcome: z.enum([
+    "submitted",
+    "dry_run",
+    "blocked_captcha",
+    "needs_manual",
+    "failed",
+  ]),
+  message: z.string().trim().max(1000).optional(),
+});
 
 export async function GET(request: NextRequest) {
   const auth = authenticateRunnerRequest(request);
@@ -20,91 +34,118 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const [application, user] = await Promise.all([
-    prisma.application.findFirst({
-      where: { id: applicationId, UserId: userId },
-      select: {
-        id: true,
-        company: true,
-        position: true,
-        url: true,
-        status: true,
-        resumeUrl: true,
-        notes: true,
-      },
-    }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        name: true,
-        email: true,
-        telegramChatId: true,
-        masterResume: true,
-      },
-    }),
-  ]);
+  try {
+    const [application, user] = await Promise.all([
+      prisma.application.findFirst({
+        where: { id: applicationId, UserId: userId },
+        select: {
+          id: true,
+          company: true,
+          position: true,
+          url: true,
+          status: true,
+          resumeUrl: true,
+          notes: true,
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          email: true,
+          telegramChatId: true,
+          masterResume: true,
+        },
+      }),
+    ]);
 
-  if (!application || !user) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!application || !user) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ application, user });
+  } catch (error) {
+    console.error("Runner application GET error:", error);
+    return NextResponse.json(
+      { error: "Failed to load application." },
+      { status: 500 },
+    );
   }
-
-  return NextResponse.json({ application, user });
 }
 
 export async function POST(request: NextRequest) {
   const auth = authenticateRunnerRequest(request);
   if (!auth.ok) return auth.response;
 
-  let body: {
-    applicationId?: string;
-    userId?: string;
-    outcome?: "submitted" | "dry_run" | "blocked_captcha" | "failed";
-    message?: string;
-  };
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { applicationId, userId, outcome, message } = body;
-  if (!applicationId || !userId || !outcome) {
+  const parsed = runnerOutcomeSchema.safeParse(rawBody);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "applicationId, userId, and outcome are required." },
+      {
+        error:
+          parsed.error.issues[0]?.message ||
+          "applicationId, userId, and valid outcome are required.",
+      },
       { status: 400 },
     );
   }
 
-  const application = await prisma.application.findFirst({
-    where: { id: applicationId, UserId: userId },
-    select: { id: true, status: true, notes: true },
-  });
+  const { applicationId, userId, outcome, message } = parsed.data;
 
-  if (!application) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  if (outcome === "submitted" && application.status !== "Applied") {
-    await prisma.application.update({
-      where: { id: application.id },
-      data: {
-        status: "Applied",
-        lastStatusChangeDate: new Date(),
-      },
+  try {
+    const application = await prisma.application.findFirst({
+      where: { id: applicationId, UserId: userId },
+      select: { id: true, status: true, notes: true },
     });
-    await recordStatusTransition(application.id, application.status, "Applied");
-    revalidateTag(applicationsTag(userId));
-  } else if (message) {
-    const stamp = `[Auto-Apply ${outcome}] ${message}`;
-    const updatedNotes = application.notes
-      ? `${application.notes}\n\n${stamp}`
-      : stamp;
-    await prisma.application.update({
-      where: { id: application.id },
-      data: { notes: updatedNotes },
-    });
-    revalidateTag(applicationsTag(userId));
-  }
 
-  return NextResponse.json({ ok: true });
+    if (!application) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    const now = new Date();
+    const updatedNotes = message
+      ? (application.notes
+          ? `${application.notes}\n\n[Auto-Apply ${outcome}] ${message}`
+          : `[Auto-Apply ${outcome}] ${message}`
+        ).slice(0, 10_000)
+      : application.notes;
+
+    if (outcome === "submitted" && application.status !== "Applied") {
+      await prisma.application.update({
+        where: { id: application.id },
+        data: {
+          status: "Applied",
+          appliedAt: now,
+          lastStatusChangeDate: now,
+          ...(message ? { notes: updatedNotes } : {}),
+        },
+      });
+      await recordStatusTransition(
+        application.id,
+        application.status,
+        "Applied",
+      );
+      revalidateTag(applicationsTag(userId));
+    } else if (message) {
+      await prisma.application.update({
+        where: { id: application.id },
+        data: { notes: updatedNotes },
+      });
+      revalidateTag(applicationsTag(userId));
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Runner application POST error:", error);
+    return NextResponse.json(
+      { error: "Failed to record auto-apply outcome." },
+      { status: 500 },
+    );
+  }
 }

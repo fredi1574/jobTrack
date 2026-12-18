@@ -2,17 +2,17 @@
 
 import {
   clearGeminiApiKey,
+  disconnectTelegram,
   generateTelegramLinkToken,
   sendTestNotification,
   updateGeminiApiKey,
-  updateNotificationSettings,
   updateResumePreferences,
 } from "@/app/actions/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ResumePreferences } from "@/lib/resume-preferences";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, Copy, ExternalLink, Send, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, Send, Trash2, Unlink } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SettingRow } from "./SettingRow";
@@ -48,11 +48,11 @@ export function ConnectionsSection({
   onGeminiKeyChanged,
   onPreferencesUpdated,
 }: ConnectionsSectionProps) {
-  const [telegramChatId, setTelegramChatId] = useState(savedChatId);
+  const [pendingDeepLink, setPendingDeepLink] = useState<string | null>(null);
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState("");
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
 
-  const [isSavingNotif, startSaveNotif] = useTransition();
+  const [isDisconnectingTelegram, startDisconnectTelegram] = useTransition();
   const [isLinkingTelegram, startLinkTelegram] = useTransition();
   const [isTestingNotif, startTestNotif] = useTransition();
   const [isSavingEmptyNotif, startSaveEmptyNotif] = useTransition();
@@ -61,15 +61,15 @@ export function ConnectionsSection({
   const isTelegramReady = Boolean(telegramBotConfigured && savedChatId);
   const isGeminiReady = Boolean(hasGeminiApiKey || isOwnerFallbackEligible);
 
-  const handleSaveNotifications = (e: React.FormEvent) => {
-    e.preventDefault();
-    startSaveNotif(async () => {
-      const res = await updateNotificationSettings({ telegramChatId });
+  const handleDisconnectTelegram = () => {
+    startDisconnectTelegram(async () => {
+      const res = await disconnectTelegram();
       if (res.success) {
-        onChatIdSaved(telegramChatId.trim());
-        toast.success("Telegram settings saved.");
+        setPendingDeepLink(null);
+        onChatIdSaved("");
+        toast.success("Telegram disconnected.");
       } else {
-        toast.error(res.error || "Failed to save Telegram settings.");
+        toast.error(res.error || "Failed to disconnect Telegram.");
       }
     });
   };
@@ -78,10 +78,21 @@ export function ConnectionsSection({
     startLinkTelegram(async () => {
       const res = await generateTelegramLinkToken();
       if (res.success && res.deepLink) {
-        window.open(res.deepLink, "_blank", "noopener,noreferrer");
-        toast.success(
-          "Telegram opened! Tap Start in the bot, then refresh this page to see it connected.",
+        setPendingDeepLink(res.deepLink);
+        const popup = window.open(
+          res.deepLink,
+          "_blank",
+          "noopener,noreferrer",
         );
+        if (popup) {
+          toast.success(
+            "Telegram opened! Tap Start in the bot, then refresh this page to see it connected.",
+          );
+        } else {
+          toast.info(
+            'Your browser blocked the popup — click "Open Telegram Link" below to finish connecting.',
+          );
+        }
       } else {
         toast.error(res.error || "Could not create Telegram link.");
       }
@@ -191,62 +202,94 @@ export function ConnectionsSection({
           </p>
         )}
 
-        {telegramBotConfigured && telegramBotUsername && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={isTelegramReady ? "outline" : "default"}
-              disabled={isLinkingTelegram}
-              onClick={handleOneClickTelegramLink}
-            >
-              <ExternalLink className="mr-1.5 size-3.5" />
-              {isLinkingTelegram
-                ? "Generating link..."
-                : isTelegramReady
-                  ? "Reconnect in 1 Click"
-                  : "Connect Telegram in 1 Click"}
-            </Button>
-            <span className="text-muted-foreground text-xs">
-              Opens @{telegramBotUsername} with a verified 15-minute link token.
-            </span>
-          </div>
-        )}
+        {telegramBotConfigured && telegramBotUsername ? (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={isTelegramReady ? "outline" : "default"}
+                disabled={isLinkingTelegram}
+                onClick={handleOneClickTelegramLink}
+              >
+                <ExternalLink className="mr-1.5 size-3.5" />
+                {isLinkingTelegram
+                  ? "Generating link..."
+                  : isTelegramReady
+                    ? "Reconnect in 1 Click"
+                    : "Connect Telegram in 1 Click"}
+              </Button>
+              {savedChatId && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isTestingNotif}
+                    onClick={handleTestNotification}
+                  >
+                    <Send className="mr-1.5 size-3.5" />
+                    {isTestingNotif ? "Sending..." : "Test"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isDisconnectingTelegram}
+                    onClick={handleDisconnectTelegram}
+                    className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+                  >
+                    <Unlink className="mr-1.5 size-3.5" />
+                    {isDisconnectingTelegram ? "Disconnecting..." : "Disconnect"}
+                  </Button>
+                </>
+              )}
+            </div>
 
-        <form
-          onSubmit={handleSaveNotifications}
-          className="flex flex-col gap-2 sm:flex-row"
-        >
-          <Input
-            id="telegramChatId"
-            inputMode="numeric"
-            placeholder="Numeric Chat ID (e.g. 123456789)"
-            value={telegramChatId}
-            onChange={(e) => setTelegramChatId(e.target.value)}
-            className="flex-1"
-          />
-          <div className="flex gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              disabled={isSavingNotif}
-              className="flex-1 sm:flex-none"
-            >
-              {isSavingNotif ? "Saving..." : "Save"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isTestingNotif || !savedChatId}
-              onClick={handleTestNotification}
-              className="flex-1 sm:flex-none"
-            >
-              <Send className="mr-1.5 size-3.5" />
-              {isTestingNotif ? "Sending..." : "Test"}
-            </Button>
+            {pendingDeepLink && (
+              <div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
+                <span className="text-muted-foreground">
+                  Link expires in 15 minutes. Tap Start in Telegram, then refresh.
+                </span>
+                <Button type="button" size="sm" variant="default" asChild className="h-7 text-xs">
+                  <a
+                    href={pendingDeepLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="mr-1 size-3" />
+                    Open Telegram Link
+                  </a>
+                </Button>
+              </div>
+            )}
+
+            {savedChatId && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Verified Chat ID:</span>
+                <Input
+                  id="telegramChatId"
+                  aria-label="Verified Telegram Chat ID"
+                  value={savedChatId}
+                  readOnly
+                  className="bg-muted/50 h-8 max-w-[200px] font-mono text-xs"
+                />
+              </div>
+            )}
+
+            <p className="text-muted-foreground text-xs">
+              Opens @{telegramBotUsername} with a verified 15-minute link token so only your Telegram account can control your JobTrack alerts.
+            </p>
           </div>
-        </form>
+        ) : (
+          telegramBotConfigured && (
+            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+              Admin setup needed: add{" "}
+              <code className="font-mono">TELEGRAM_BOT_USERNAME</code> to server
+              environment variables to enable verified Telegram linking.
+            </p>
+          )
+        )}
 
         <label
           htmlFor="notifyOnEmpty"
@@ -271,42 +314,18 @@ export function ConnectionsSection({
           className="group border-border/70 rounded-lg border"
         >
           <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-medium select-none">
-            <span>How to connect Telegram (30 seconds)</span>
+            <span>How to connect Telegram (15 seconds)</span>
             <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
           </summary>
           <ol className="text-muted-foreground border-border/70 list-decimal space-y-1.5 border-t py-2.5 pr-3 pl-7 text-xs leading-relaxed">
             <li>
-              Open{" "}
-              {telegramBotUsername ? (
-                <a
-                  href={`https://t.me/${telegramBotUsername}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary inline-flex items-center gap-0.5 font-medium underline"
-                >
-                  @{telegramBotUsername}
-                  <ExternalLink className="size-3" />
-                </a>
-              ) : (
-                "your JobTrack Telegram bot"
-              )}{" "}
-              and tap <strong className="text-foreground">Start</strong>.
+              Click <strong className="text-foreground">Connect Telegram in 1 Click</strong> above to generate a secure 15-minute link.
             </li>
             <li>
-              Send <code className="bg-muted rounded px-1 font-mono">/id</code>{" "}
-              (or open{" "}
-              <a
-                href="https://t.me/userinfobot"
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary inline-flex items-center gap-0.5 font-medium underline"
-              >
-                @userinfobot
-                <ExternalLink className="size-3" />
-              </a>
-              ) to get your numeric Chat ID.
+              Tap <strong className="text-foreground">Start</strong> in{" "}
+              {telegramBotUsername ? `@${telegramBotUsername}` : "your JobTrack Telegram bot"} to verify ownership of your Telegram chat.
             </li>
-            <li>Paste it above, click Save, then Test.</li>
+            <li>Refresh this page and click <strong className="text-foreground">Test</strong> to confirm delivery.</li>
           </ol>
         </details>
       </SettingRow>
@@ -341,6 +360,7 @@ export function ConnectionsSection({
         >
           <Input
             type="password"
+            aria-label="Google Gemini API key"
             placeholder={
               hasGeminiApiKey
                 ? "Paste a new key to replace existing"
@@ -437,7 +457,7 @@ export function ConnectionsSection({
                   inviteUrl,
                   "",
                   "Quick 2-minute setup after signing up (on /settings):",
-                  `1. Connect Telegram: open ${botMention}, tap Start, copy your numeric Chat ID, and save it.`,
+                  `1. Connect Telegram: click "Connect Telegram in 1 Click" on /settings and tap Start in ${botMention}.`,
                   "2. Get a free Gemini API key at https://aistudio.google.com/apikey and save it.",
                   "3. Upload your resume PDF (auto-parsed by AI) and customize your search criteria.",
                   "4. Use /filters, /minscore, and /resume in Telegram anytime!",

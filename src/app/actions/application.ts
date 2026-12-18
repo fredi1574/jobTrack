@@ -19,12 +19,14 @@ import { revalidatePath, revalidateTag } from "next/cache";
 
 type FormState = ActionResult | undefined | null;
 
-const ALLOWED_RESUME_TYPES = [
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
+interface ValidatedResumeFile {
+  buffer: Buffer;
+  contentType: string;
+  extension: ".pdf" | ".doc" | ".docx";
+  safeBaseName: string;
+}
 
 function revalidateApplicationViews(userId: string) {
   revalidateTag(applicationsTag(userId));
@@ -32,22 +34,94 @@ function revalidateApplicationViews(userId: string) {
   revalidatePath("/statistics");
 }
 
-function validateResumeFile(file: File | null): string | null {
-  if (!file || file.size === 0) return null;
-  if (!ALLOWED_RESUME_TYPES.includes(file.type)) {
-    return "Resume must be a PDF or Word document.";
+function detectResumeFileFormat(
+  buffer: Buffer,
+  fileName: string,
+): { contentType: string; extension: ".pdf" | ".doc" | ".docx" } | null {
+  const lowerName = fileName.toLowerCase();
+
+  // PDF: "%PDF-"
+  if (
+    lowerName.endsWith(".pdf") &&
+    buffer.length >= 5 &&
+    buffer.subarray(0, 5).toString("ascii") === "%PDF-"
+  ) {
+    return { contentType: "application/pdf", extension: ".pdf" };
   }
-  if (file.size > MAX_RESUME_BYTES) {
-    return "Resume must be less than 5MB.";
+
+  // DOCX (ZIP container): PK\x03\x04
+  if (
+    lowerName.endsWith(".docx") &&
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04
+  ) {
+    return {
+      contentType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      extension: ".docx",
+    };
   }
+
+  // Legacy DOC (OLE2 Compound File): D0 CF 11 E0 A1 B1 1A E1
+  if (
+    lowerName.endsWith(".doc") &&
+    buffer.length >= 8 &&
+    buffer[0] === 0xd0 &&
+    buffer[1] === 0xcf &&
+    buffer[2] === 0x11 &&
+    buffer[3] === 0xe0 &&
+    buffer[4] === 0xa1 &&
+    buffer[5] === 0xb1 &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0xe1
+  ) {
+    return { contentType: "application/msword", extension: ".doc" };
+  }
+
   return null;
 }
 
-async function uploadResumeBlob(file: File): Promise<string> {
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
-  const uniqueFilename = `resumes/${crypto.randomUUID()}-${safeName}`;
-  const blob = await put(uniqueFilename, file, {
+async function validateAndReadResumeFile(
+  file: File | null,
+): Promise<{ file: ValidatedResumeFile | null; error: string | null }> {
+  if (!file || file.size === 0) return { file: null, error: null };
+  if (file.size > MAX_RESUME_BYTES) {
+    return { file: null, error: "Resume must be less than 5MB." };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const format = detectResumeFileFormat(buffer, file.name);
+  if (!format) {
+    return {
+      file: null,
+      error: "Resume must be a valid PDF or Word (.doc, .docx) document.",
+    };
+  }
+
+  const baseName = file.name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .slice(0, 80);
+
+  return {
+    file: {
+      buffer,
+      contentType: format.contentType,
+      extension: format.extension,
+      safeBaseName: baseName || "resume",
+    },
+    error: null,
+  };
+}
+
+async function uploadResumeBlob(file: ValidatedResumeFile): Promise<string> {
+  const uniqueFilename = `resumes/${crypto.randomUUID()}-${file.safeBaseName}${file.extension}`;
+  const blob = await put(uniqueFilename, file.buffer, {
     access: "public",
+    contentType: file.contentType,
   });
   return blob.url;
 }
@@ -86,12 +160,13 @@ export async function createApplication(
   }
 
   const resumeFileValue = formData.get("resumeFile");
-  const resumeFile =
+  const rawResumeFile =
     resumeFileValue instanceof File && resumeFileValue.size > 0
       ? resumeFileValue
       : null;
 
-  const resumeError = validateResumeFile(resumeFile);
+  const { file: validatedResume, error: resumeError } =
+    await validateAndReadResumeFile(rawResumeFile);
   if (resumeError) {
     return { success: false, error: resumeError };
   }
@@ -106,9 +181,9 @@ export async function createApplication(
   }
 
   let resumeBlobUrl: string | null = null;
-  if (resumeFile) {
+  if (validatedResume) {
     try {
-      resumeBlobUrl = await uploadResumeBlob(resumeFile);
+      resumeBlobUrl = await uploadResumeBlob(validatedResume);
     } catch (uploadError) {
       console.error("Failed to upload resume - Blob Error:", uploadError);
       return { success: false, error: "Failed to upload resume." };
@@ -178,12 +253,13 @@ export async function updateApplication(
   }
 
   const resumeFileValue = formData.get("resumeFile");
-  const resumeFile =
+  const rawResumeFile =
     resumeFileValue instanceof File && resumeFileValue.size > 0
       ? resumeFileValue
       : null;
 
-  const resumeError = validateResumeFile(resumeFile);
+  const { file: validatedResume, error: resumeError } =
+    await validateAndReadResumeFile(rawResumeFile);
   if (resumeError) {
     return { success: false, error: resumeError };
   }
@@ -200,9 +276,9 @@ export async function updateApplication(
   }
 
   let newResumeBlobUrl: string | undefined;
-  if (resumeFile) {
+  if (validatedResume) {
     try {
-      newResumeBlobUrl = await uploadResumeBlob(resumeFile);
+      newResumeBlobUrl = await uploadResumeBlob(validatedResume);
     } catch (uploadError) {
       console.error("Failed to upload resume - Blob Error:", uploadError);
       return { success: false, error: "Failed to upload resume." };
@@ -277,9 +353,13 @@ export async function deleteApplication(
       };
     }
 
-    await prisma.application.delete({ where: { id: application.id } });
-    await safeDeleteBlob(application.resumeUrl);
-    revalidateApplicationViews(session.user.id);
+    const deleted = await prisma.application.deleteMany({
+      where: { id: application.id, UserId: session.user.id },
+    });
+    if (deleted.count > 0) {
+      await safeDeleteBlob(application.resumeUrl);
+      revalidateApplicationViews(session.user.id);
+    }
     return { success: true };
   } catch (dbError) {
     console.error("Database error during delete:", dbError);
@@ -346,9 +426,17 @@ export async function updateApplicationStatus(
       };
     }
 
+    if (existing.status === parsedStatus.data) {
+      return { success: true };
+    }
+
     await prisma.application.update({
       where: { id: existing.id },
-      data: { status: parsedStatus.data, lastStatusChangeDate: new Date() },
+      data: {
+        status: parsedStatus.data,
+        lastStatusChangeDate: new Date(),
+        ...(parsedStatus.data !== "Interview" ? { interviewDate: null } : {}),
+      },
     });
     await recordStatusTransition(
       existing.id,
@@ -459,21 +547,27 @@ export async function bulkUpdateApplicationStatus(
     }
 
     const now = new Date();
-    const targetIds = existing.map((a) => a.id);
+    const toChange = existing.filter((a) => a.status !== parsedStatus.data);
+    if (toChange.length === 0) {
+      return { success: true, updatedCount: 0 };
+    }
+    const targetIds = toChange.map((a) => a.id);
 
     await prisma.application.updateMany({
       where: { id: { in: targetIds }, UserId: session.user.id },
-      data: { status: parsedStatus.data, lastStatusChangeDate: now },
+      data: {
+        status: parsedStatus.data,
+        lastStatusChangeDate: now,
+        ...(parsedStatus.data !== "Interview" ? { interviewDate: null } : {}),
+      },
     });
 
-    const transitions = existing
-      .filter((a) => a.status !== parsedStatus.data)
-      .map((a) => ({
-        applicationId: a.id,
-        fromStatus: a.status,
-        toStatus: parsedStatus.data,
-        changedAt: now,
-      }));
+    const transitions = toChange.map((a) => ({
+      applicationId: a.id,
+      fromStatus: a.status,
+      toStatus: parsedStatus.data,
+      changedAt: now,
+    }));
 
     if (transitions.length > 0) {
       await prisma.applicationStatusHistory
@@ -482,7 +576,7 @@ export async function bulkUpdateApplicationStatus(
     }
 
     revalidateApplicationViews(session.user.id);
-    return { success: true, updatedCount: existing.length };
+    return { success: true, updatedCount: toChange.length };
   } catch (dbError) {
     console.error("Database error during bulkUpdateApplicationStatus:", dbError);
     return { success: false, error: "Failed to update selected applications." };

@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -30,6 +31,9 @@ export default function ImportApplicationModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Import from CSV</DialogTitle>
+          <DialogDescription>
+            Upload a CSV spreadsheet to bulk-import your job applications.
+          </DialogDescription>
         </DialogHeader>
         <CSVImportForm onSuccess={handleSuccess} />
       </DialogContent>

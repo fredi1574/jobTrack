@@ -1,6 +1,13 @@
 import { Application } from "@prisma/client";
 
 const MAX_CHART_DAYS = 730;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toUtcMidnight(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+}
 
 export const generateChartDataByDate = (applications: Application[]) => {
   const validDates = applications
@@ -11,39 +18,37 @@ export const generateChartDataByDate = (applications: Application[]) => {
     return [];
   }
 
-  const timestamps = validDates.map((d) => d.getTime());
-  const earliestDate = new Date(Math.min(...timestamps));
-  const latestAppDate = new Date(Math.max(...timestamps));
+  let minTs = validDates[0].getTime();
+  let maxTs = minTs;
+  for (let i = 1; i < validDates.length; i++) {
+    const ts = validDates[i].getTime();
+    if (ts < minTs) minTs = ts;
+    if (ts > maxTs) maxTs = ts;
+  }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const earliestDate = toUtcMidnight(new Date(minTs));
+  const latestAppDate = toUtcMidnight(new Date(maxTs));
+  const today = toUtcMidnight(new Date());
 
-  const endDate =
-    latestAppDate > today ? new Date(latestAppDate) : new Date(today);
-  endDate.setHours(0, 0, 0, 0);
+  const endDate = latestAppDate > today ? latestAppDate : today;
+  const minAllowedStart = new Date(endDate.getTime() - MAX_CHART_DAYS * DAY_MS);
+  const startDate = earliestDate < minAllowedStart ? minAllowedStart : earliestDate;
 
-  const minAllowedStart = new Date(endDate);
-  minAllowedStart.setDate(minAllowedStart.getDate() - MAX_CHART_DAYS);
-
-  const startDate =
-    earliestDate < minAllowedStart ? minAllowedStart : new Date(earliestDate);
-  startDate.setHours(0, 0, 0, 0);
-
-  const spansMultipleYears = startDate.getFullYear() !== endDate.getFullYear();
+  const spansMultipleYears =
+    startDate.getUTCFullYear() !== endDate.getUTCFullYear();
 
   const dateCounts: Record<string, number> = {};
   for (const date of validDates) {
-    const normalized = new Date(date);
-    normalized.setHours(0, 0, 0, 0);
-    const key = formatDateKey(normalized);
+    const key = formatUtcDateKey(date);
     dateCounts[key] = (dateCounts[key] || 0) + 1;
   }
 
   const chartData: { date: string; count: number }[] = [];
-  const currentDate = new Date(startDate);
-  while (currentDate <= endDate) {
-    const key = formatDateKey(currentDate);
+  for (let ts = startDate.getTime(); ts <= endDate.getTime(); ts += DAY_MS) {
+    const currentDate = new Date(ts);
+    const key = formatUtcDateKey(currentDate);
     const displayDate = currentDate.toLocaleDateString("en-US", {
+      timeZone: "UTC",
       month: "short",
       day: "numeric",
       ...(spansMultipleYears ? { year: "2-digit" } : {}),
@@ -52,15 +57,14 @@ export const generateChartDataByDate = (applications: Application[]) => {
       date: displayDate,
       count: dateCounts[key] || 0,
     });
-    currentDate.setDate(currentDate.getDate() + 1);
   }
 
   return chartData;
 };
 
-function formatDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+function formatUtcDateKey(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }

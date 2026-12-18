@@ -52,9 +52,12 @@ describe("rate-limit utilities", () => {
     });
   });
 
-  it("uses Upstash Redis pipeline when configured", async () => {
+  it("uses Upstash Redis pipeline when configured and computes remaining bucket TTL", async () => {
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.com/";
     process.env.UPSTASH_REDIS_REST_TOKEN = "secret-token";
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T10:00:15.000Z"));
 
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify([{ result: 3 }, { result: 1 }]), {
@@ -72,8 +75,33 @@ describe("rate-limit utilities", () => {
     expect(res).toEqual({
       allowed: false,
       remaining: 0,
-      retryAfterSeconds: 60,
+      retryAfterSeconds: 45,
     });
+  });
+
+  it("falls back to in-memory limiting when Upstash returns a pipeline error entry", async () => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.com/";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "secret-token";
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify([{ error: "WRONGTYPE" }]), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    const key = "redis-error-fallback-key";
+    const opts = { limit: 1, windowMs: 30_000 };
+
+    const first = await checkRateLimit(key, opts);
+    const second = await checkRateLimit(key, opts);
+
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(false);
+    expect(second.retryAfterSeconds).toBeGreaterThan(0);
   });
 
   it("extracts client IP from x-forwarded-for, x-real-ip, or falls back to unknown", () => {

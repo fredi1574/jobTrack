@@ -46,4 +46,6 @@ next-env.d.ts
 /agent/*.pdf
 /agent/master-resume.json
 /agent/master-resume.yaml
+/agent/profile.md
 /agent/.cache/
+/MANUAL_STEPS.md

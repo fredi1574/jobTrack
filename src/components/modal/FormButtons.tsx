@@ -9,10 +9,17 @@ interface SubmitButtonProps {
   text: string;
   pendingText: string;
   icon: React.ReactNode;
+  isPending?: boolean;
 }
 
-export function SubmitButton({ text, pendingText, icon }: SubmitButtonProps) {
-  const { pending } = useFormStatus();
+export function SubmitButton({
+  text,
+  pendingText,
+  icon,
+  isPending,
+}: SubmitButtonProps) {
+  const { pending: formPending } = useFormStatus();
+  const pending = isPending ?? formPending;
   return (
     <Button
       size="default"

@@ -17,10 +17,17 @@ const eslintConfig = [
       "build/**",
       "next-env.d.ts",
       "node_modules/**",
-      "agent/**",
+      "agent/resumes/**",
+      "agent/.cache/**",
     ],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    files: ["agent/**/*.mjs"],
+    rules: {
+      "@next/next/no-html-link-for-pages": "off",
+    },
+  },
 ];
 
 export default eslintConfig;

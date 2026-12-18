@@ -5,7 +5,7 @@ import {
   verifyWebhookSecret,
   type TelegramUpdate,
 } from "@/lib/telegram/helpers";
-import { metric } from "@vercel/functions";
+import { metric, waitUntil } from "@vercel/functions";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await ensureTelegramBotCommands();
+  waitUntil(ensureTelegramBotCommands());
 
   let update: TelegramUpdate;
   try {
@@ -45,8 +45,10 @@ export async function POST(request: NextRequest) {
     metric("telegram.webhook", 1, { outcome: "ignored" });
     return NextResponse.json({ ok: true });
   } catch (error) {
+    console.error("Telegram webhook handler error:", error);
     metric("telegram.webhook", 1, { outcome: "error" });
-    throw error;
+    // Return 200 so Telegram does not infinitely retry permanently failing updates
+    return NextResponse.json({ ok: false });
   } finally {
     metric("telegram.webhook.duration_ms", performance.now() - startedAt);
   }

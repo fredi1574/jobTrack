@@ -1,3 +1,4 @@
+import type { CurrencyCode } from "@/lib/currency";
 import { Application as PrismaApplication } from "@prisma/client";
 import {
   Dialog,
@@ -12,12 +13,14 @@ interface EditApplicationModalProps {
   isOpen: boolean;
   onClose: () => void;
   applicationData: PrismaApplication | null;
+  currency?: CurrencyCode;
 }
 
 export default function EditApplicationModal({
   isOpen,
   onClose,
   applicationData,
+  currency = "ILS",
 }: EditApplicationModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -35,6 +38,7 @@ export default function EditApplicationModal({
               key={applicationData.id}
               applicationData={applicationData}
               onClose={onClose}
+              currency={currency}
             />
           )}
         </div>

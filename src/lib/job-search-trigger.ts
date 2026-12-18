@@ -72,12 +72,31 @@ export async function triggerManualJobSearch(
     };
   }
 
-  // DB-backed per-user cooldown check (survives serverless cold starts)
+  // Atomically claim the per-user cooldown window before dispatching to prevent
+  // TOCTOU race conditions from double-clicks or simultaneous web + Telegram triggers.
   const now = Date.now();
-  const lastAt = user.lastManualSearchAt?.getTime();
-  if (lastAt && now - lastAt < COOLDOWN_MS) {
-    const remainingSec = Math.ceil((COOLDOWN_MS - (now - lastAt)) / 1000);
-    const remainingMin = Math.ceil(remainingSec / 60);
+  const nowDate = new Date(now);
+  const cutoffDate = new Date(now - COOLDOWN_MS);
+  const previousSearchAt = user.lastManualSearchAt;
+
+  const claimed = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      OR: [
+        { lastManualSearchAt: null },
+        { lastManualSearchAt: { lte: cutoffDate } },
+      ],
+    },
+    data: { lastManualSearchAt: nowDate },
+  });
+
+  if (claimed.count === 0) {
+    const lastAt = previousSearchAt?.getTime() ?? now;
+    const remainingSec = Math.max(
+      1,
+      Math.ceil((COOLDOWN_MS - (now - lastAt)) / 1000),
+    );
+    const remainingMin = Math.max(1, Math.ceil(remainingSec / 60));
     return {
       ok: false,
       status: 429,
@@ -85,6 +104,15 @@ export async function triggerManualJobSearch(
       error: `You recently started a job search. Please wait ~${remainingMin} minute${remainingMin === 1 ? "" : "s"} before running again.`,
     };
   }
+
+  const rollbackCooldown = async () => {
+    await prisma.user
+      .updateMany({
+        where: { id: userId, lastManualSearchAt: nowDate },
+        data: { lastManualSearchAt: previousSearchAt },
+      })
+      .catch(() => {});
+  };
 
   const repo = process.env.GITHUB_REPO?.trim() || DEFAULT_GITHUB_REPO;
   const ref = process.env.GITHUB_WORKFLOW_REF?.trim() || "main";
@@ -96,33 +124,8 @@ export async function triggerManualJobSearch(
     "User-Agent": "JobTrack-App",
   };
 
-  // Prevent overlapping runs by checking if a workflow run is already queued/in-progress
-  try {
-    const runsRes = await fetch(
-      `https://api.github.com/repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=3`,
-      { headers, signal: AbortSignal.timeout(10_000) },
-    );
-    if (runsRes.ok) {
-      const runsData = (await runsRes.json()) as {
-        workflow_runs?: Array<{ status?: string }>;
-      };
-      const hasActiveRun = (runsData.workflow_runs || []).some(
-        (run) => run.status === "queued" || run.status === "in_progress",
-      );
-      if (hasActiveRun) {
-        return {
-          ok: false,
-          status: 429,
-          error:
-            "A job search is already running right now. Please wait a couple of minutes for it to finish.",
-        };
-      }
-    }
-  } catch (err) {
-    console.warn("Could not check active GitHub Actions runs:", err);
-  }
-
-  // Dispatch the workflow scoped to this user
+  // Dispatch the workflow scoped to this user (workflow-level concurrency per user_id
+  // prevents overlapping runs for the same user without blocking other users).
   try {
     const dispatchRes = await fetch(
       `https://api.github.com/repos/${repo}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
@@ -144,6 +147,7 @@ export async function triggerManualJobSearch(
     );
 
     if (!dispatchRes.ok) {
+      await rollbackCooldown();
       const detail = await dispatchRes.text().catch(() => "");
       console.error(
         `GitHub workflow_dispatch failed (${dispatchRes.status}):`,
@@ -159,15 +163,6 @@ export async function triggerManualJobSearch(
       };
     }
 
-    await prisma.user
-      .update({
-        where: { id: userId },
-        data: { lastManualSearchAt: new Date(now) },
-      })
-      .catch((err) => {
-        console.warn("Could not persist lastManualSearchAt:", err);
-      });
-
     return {
       ok: true,
       status: 202,
@@ -175,6 +170,7 @@ export async function triggerManualJobSearch(
         "Job search started! New matches will appear on your dashboard and via Telegram in 1–2 minutes.",
     };
   } catch (err) {
+    await rollbackCooldown();
     console.error("Failed to dispatch GitHub workflow:", err);
     return {
       ok: false,

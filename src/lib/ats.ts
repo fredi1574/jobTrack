@@ -1,13 +1,20 @@
 export type SupportedAts = "greenhouse" | "lever" | "ashby";
 
+function isDomainOrSubdomain(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
 export function detectSupportedAts(url?: string | null): SupportedAts | null {
   if (!url) return null;
   try {
-    const { hostname } = new URL(url.trim());
-    const h = hostname.toLowerCase();
-    if (h.includes("greenhouse.io")) return "greenhouse";
-    if (h.includes("lever.co")) return "lever";
-    if (h.includes("ashbyhq.com")) return "ashby";
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    const h = parsed.hostname.toLowerCase();
+    if (isDomainOrSubdomain(h, "greenhouse.io")) return "greenhouse";
+    if (isDomainOrSubdomain(h, "lever.co")) return "lever";
+    if (isDomainOrSubdomain(h, "ashbyhq.com")) return "ashby";
     return null;
   } catch {
     return null;

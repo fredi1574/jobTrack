@@ -222,6 +222,7 @@ export function RegisterForm({
             placeholder="At least 8 characters"
             required
             minLength={8}
+            maxLength={72}
             disabled={loading}
             className="h-11 border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-400"
           />

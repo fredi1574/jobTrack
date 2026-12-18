@@ -1,4 +1,5 @@
 "use client";
+import type { CurrencyCode } from "@/lib/currency";
 import { Application } from "@prisma/client";
 import {
   Dialog,
@@ -13,12 +14,14 @@ interface AddApplicationModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialData?: Partial<Application> | null;
+  currency?: CurrencyCode;
 }
 
 export default function AddApplicationModal({
   isOpen,
   onClose,
   initialData,
+  currency = "ILS",
 }: AddApplicationModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -32,7 +35,11 @@ export default function AddApplicationModal({
 
         <div className="flex-1 overflow-y-auto px-4 pb-5 sm:px-6 sm:pb-6">
           {isOpen && (
-            <AddApplicationForm onSuccess={onClose} initialData={initialData} />
+            <AddApplicationForm
+              onSuccess={onClose}
+              initialData={initialData}
+              currency={currency}
+            />
           )}
         </div>
       </DialogContent>

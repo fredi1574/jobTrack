@@ -15,7 +15,7 @@ export default async function RegisterPage({
 }) {
   const params = await searchParams;
   const inviteFromUrl = params.invite?.trim() || "";
-  const inviteRequired = isInviteRequired() || inviteFromUrl.length > 0;
+  const inviteRequired = isInviteRequired();
 
   return (
     <RegisterForm

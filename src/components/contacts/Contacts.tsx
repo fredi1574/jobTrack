@@ -21,7 +21,7 @@ import {
 import { ApplicationLinkOption, ContactForm } from "@/types/contact";
 import { Contact } from "@prisma/client";
 import { List, Search, SearchX, Table, UserPlus, X } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 export default function Contacts({
@@ -33,6 +33,10 @@ export default function Contacts({
 }) {
   const [isPending, startTransition] = useTransition();
   const [contacts, setContacts] = useState(initialContacts);
+
+  useEffect(() => {
+    setContacts(initialContacts);
+  }, [initialContacts]);
   const [view, setView] = useState<"card" | "table">("card");
   const [searchTerm, setSearchTerm] = useState("");
   const [companyFilter, setCompanyFilter] = useState("");
@@ -72,14 +76,19 @@ export default function Contacts({
   const handleAddContact = (contact: ContactForm): Promise<boolean> => {
     return new Promise((resolve) => {
       startTransition(async () => {
-        const result = await addContact(contact);
-        if (result.success && result.contact) {
-          setContacts((prevContacts) => [...prevContacts, result.contact!]);
-          setIsAddModalOpen(false);
-          toast.success("Contact added.");
-          resolve(true);
-        } else {
-          toast.error(result.error || "Failed to add contact.");
+        try {
+          const result = await addContact(contact);
+          if (result.success && result.contact) {
+            setContacts((prevContacts) => [...prevContacts, result.contact!]);
+            setIsAddModalOpen(false);
+            toast.success("Contact added.");
+            resolve(true);
+          } else {
+            toast.error(result.error || "Failed to add contact.");
+            resolve(false);
+          }
+        } catch {
+          toast.error("Failed to add contact.");
           resolve(false);
         }
       });
@@ -88,30 +97,38 @@ export default function Contacts({
 
   const handleEditContact = (id: string, contact: ContactForm) => {
     startTransition(async () => {
-      const result = await updateContact(id, contact);
-      if (result.success && result.contact) {
-        setContacts((prevContacts) =>
-          prevContacts.map((c) => (c.id === id ? result.contact! : c)),
-        );
-        setIsEditModalOpen(false);
-        setSelectedContact(null);
-        toast.success("Contact updated.");
-      } else {
-        toast.error(result.error || "Failed to update contact.");
+      try {
+        const result = await updateContact(id, contact);
+        if (result.success && result.contact) {
+          setContacts((prevContacts) =>
+            prevContacts.map((c) => (c.id === id ? result.contact! : c)),
+          );
+          setIsEditModalOpen(false);
+          setSelectedContact(null);
+          toast.success("Contact updated.");
+        } else {
+          toast.error(result.error || "Failed to update contact.");
+        }
+      } catch {
+        toast.error("Failed to update contact.");
       }
     });
   };
 
   const handleDeleteContact = (id: string) => {
     startTransition(async () => {
-      const result = await deleteContact(id);
-      if (result.success) {
-        setContacts((prevContacts) => prevContacts.filter((c) => c.id !== id));
-        setIsDeleteModalOpen(false);
-        setSelectedContact(null);
-        toast.success("Contact deleted.");
-      } else {
-        toast.error(result.error || "Failed to delete contact.");
+      try {
+        const result = await deleteContact(id);
+        if (result.success) {
+          setContacts((prevContacts) => prevContacts.filter((c) => c.id !== id));
+          setIsDeleteModalOpen(false);
+          setSelectedContact(null);
+          toast.success("Contact deleted.");
+        } else {
+          toast.error(result.error || "Failed to delete contact.");
+        }
+      } catch {
+        toast.error("Failed to delete contact.");
       }
     });
   };
@@ -167,10 +184,7 @@ export default function Contacts({
             isPending={isPending}
             applicationOptions={applicationOptions}
           >
-            <Button
-              onClick={() => setIsAddModalOpen(true)}
-              className="h-10 sm:h-9"
-            >
+            <Button className="h-10 sm:h-9">
               <UserPlus className="h-4 w-4" />
               Add Contact
             </Button>

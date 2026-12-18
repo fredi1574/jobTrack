@@ -26,8 +26,8 @@ describe("applicationFormSchema", () => {
     }
   });
 
-  it("rejects negative, zero, or non-numeric salaries", () => {
-    for (const bad of ["0", "-5000", "abc", "15.5"]) {
+  it("rejects negative, zero, non-numeric, or INT4-overflow salaries and accepts EUR/GBP symbols", () => {
+    for (const bad of ["0", "-5000", "abc", "15.5", "3000000000"]) {
       const res = applicationFormSchema.safeParse({
         company: "Acme",
         position: "Dev",
@@ -37,6 +37,16 @@ describe("applicationFormSchema", () => {
       });
       expect(res.success).toBe(false);
     }
+
+    const eur = applicationFormSchema.safeParse({
+      company: "Acme",
+      position: "Dev",
+      location: "Berlin",
+      status: "Applied",
+      salary: "€85,000",
+    });
+    expect(eur.success).toBe(true);
+    if (eur.success) expect(eur.data.salary).toBe(85000);
   });
 
   it("rejects invalid statuses and invalid calendar dates", () => {

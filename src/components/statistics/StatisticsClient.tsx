@@ -149,13 +149,23 @@ export default function StatisticsClient({
   const dateFilteredApplications = useMemo(() => {
     if (dateRangeFilter === "all") return initialApplications;
     const days = parseInt(dateRangeFilter, 10);
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - days);
-    cutoffDate.setHours(0, 0, 0, 0);
+    const now = new Date();
+    const cutoffMs = Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() - days,
+    );
 
     return initialApplications.filter((app) => {
       if (!app.appliedAt) return false;
-      return new Date(app.appliedAt) >= cutoffDate;
+      const d = new Date(app.appliedAt);
+      if (Number.isNaN(d.getTime())) return false;
+      const appDayMs = Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate(),
+      );
+      return appDayMs >= cutoffMs;
     });
   }, [initialApplications, dateRangeFilter]);
 
@@ -243,7 +253,10 @@ export default function StatisticsClient({
       );
     }).length;
 
-    const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+    const pctOfApplied = (n: number) =>
+      appliedOrBeyondCount > 0
+        ? `${Math.min(100, Math.round((n / appliedOrBeyondCount) * 100))}%`
+        : "0%";
 
     return {
       total,
@@ -253,9 +266,9 @@ export default function StatisticsClient({
       assessmentOrBeyondCount,
       interviewCount,
       offerCount,
-      responseRate: pct(progressedCount),
-      interviewRate: pct(interviewCount),
-      offerRate: pct(offerCount),
+      responseRate: pctOfApplied(progressedCount),
+      interviewRate: pctOfApplied(interviewCount),
+      offerRate: pctOfApplied(offerCount),
       avgSalary,
     };
   }, [filteredApplications, interviewedIdSet, currency]);
@@ -413,9 +426,8 @@ export default function StatisticsClient({
             {metrics.offerRate}
           </p>
           <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-            {metrics.avgSalary
-              ? `Avg salary ${metrics.avgSalary}`
-              : `${metrics.offerCount} offer${metrics.offerCount === 1 ? "" : "s"} received`}
+            {metrics.offerCount} offer{metrics.offerCount === 1 ? "" : "s"}
+            {metrics.avgSalary ? ` · Avg ${metrics.avgSalary}` : " received"}
           </p>
         </div>
       </div>
@@ -461,15 +473,20 @@ export default function StatisticsClient({
               },
             ].map((stage, idx) => {
               const base = metrics.appliedOrBeyondCount || 1;
-              const widthPct = Math.max(
-                stage.count > 0 ? 6 : 0,
-                Math.round((stage.count / base) * 100),
+              const widthPct = Math.min(
+                100,
+                Math.max(
+                  stage.count > 0 ? 6 : 0,
+                  Math.round((stage.count / base) * 100),
+                ),
               );
               const stepConv =
                 idx === 0
-                  ? "100%"
+                  ? stage.count > 0
+                    ? "100%"
+                    : "0%"
                   : stage.prev > 0
-                    ? `${Math.round((stage.count / stage.prev) * 100)}% from prev`
+                    ? `${Math.min(100, Math.round((stage.count / stage.prev) * 100))}% from prev`
                     : "0% from prev";
 
               return (

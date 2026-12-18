@@ -25,7 +25,7 @@ const masterPath = path.resolve(
   getArg("--master", "agent/master-resume.json"),
 );
 const overridePath = getArg("--override", null);
-const outArg = getArg("--out", `agent/resumes/Fredi-Bulshtein-${track}.pdf`);
+const outArg = getArg("--out", `agent/resumes/resume-${track}.pdf`);
 const outPath = path.resolve(process.cwd(), outArg);
 
 const master = JSON.parse(fs.readFileSync(masterPath, "utf8"));
@@ -166,6 +166,19 @@ const educationHtml = (master.education || [])
   )
   .join("\n");
 
+function sanitizeHttpUrl(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(String(raw).trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const contact = master.contact || {};
 const contactParts = [];
 if (contact.email) {
@@ -175,13 +188,13 @@ if (contact.email) {
 }
 if (contact.phone) contactParts.push(escapeHtml(contact.phone));
 if (contact.location) contactParts.push(escapeHtml(contact.location));
-if (contact.linkedin) {
-  contactParts.push(
-    `<a href="${escapeHtml(contact.linkedin)}">LinkedIn</a>`,
-  );
+const safeLinkedin = sanitizeHttpUrl(contact.linkedin);
+if (safeLinkedin) {
+  contactParts.push(`<a href="${escapeHtml(safeLinkedin)}">LinkedIn</a>`);
 }
-if (contact.github) {
-  contactParts.push(`<a href="${escapeHtml(contact.github)}">GitHub</a>`);
+const safeGithub = sanitizeHttpUrl(contact.github);
+if (safeGithub) {
+  contactParts.push(`<a href="${escapeHtml(safeGithub)}">GitHub</a>`);
 }
 const contactLineHtml = contactParts.join("\n      &nbsp;|&nbsp;\n      ");
 const languagesList = Array.isArray(master.languages)
@@ -199,7 +212,7 @@ const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(master.contact.fullName)} — ${escapeHtml(headline)}</title>
+  <title>${escapeHtml(contact.fullName || "Candidate")}${headline ? ` — ${escapeHtml(headline)}` : ""}</title>
   <style>
     @page {
       size: A4;
@@ -348,13 +361,14 @@ const html = `<!DOCTYPE html>
 </html>`;
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
-const htmlPath = outPath.endsWith(".pdf")
+const isPdfOutput = /\.pdf$/i.test(outPath);
+const htmlPath = isPdfOutput
   ? outPath.replace(/\.pdf$/i, ".html")
   : outPath;
 
 fs.writeFileSync(htmlPath, html, "utf8");
 
-if (!outPath.endsWith(".pdf")) {
+if (!isPdfOutput) {
   console.log(`Generated HTML resume: ${htmlPath}`);
   process.exit(0);
 }
@@ -389,7 +403,7 @@ execFileSync(
     `--print-to-pdf=${outPath}`,
     fileUrl,
   ],
-  { stdio: "pipe" },
+  { stdio: "pipe", timeout: 30_000 },
 );
 
 console.log(`Generated PDF resume: ${outPath}`);

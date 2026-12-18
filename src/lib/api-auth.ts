@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { waitUntil } from "@vercel/functions";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -20,6 +21,19 @@ function safeCompare(a: string, b: string): boolean {
     return false;
   }
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function enforceAgentRateLimit(
+  userId: string,
+): Promise<AgentAuthResult | null> {
+  const rl = await checkRateLimit(`api-v1:${userId}`, {
+    limit: 120,
+    windowMs: 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return { ok: false, response: rateLimitResponse(rl.retryAfterSeconds) };
+  }
+  return null;
 }
 
 /**
@@ -42,6 +56,8 @@ export async function authenticateAgentRequest(
     };
   }
 
+  let dbLookupFailed = false;
+
   // 1. Multi-user DB API key lookup
   try {
     const keyHash = hashApiKey(providedKey);
@@ -51,25 +67,22 @@ export async function authenticateAgentRequest(
     });
 
     if (dbKey) {
-      // Update lastUsedAt asynchronously (non-fatal)
-      prisma.apiKey
-        .update({
-          where: { id: dbKey.id },
-          data: { lastUsedAt: new Date() },
-        })
-        .catch(() => {});
+      waitUntil(
+        prisma.apiKey
+          .update({
+            where: { id: dbKey.id },
+            data: { lastUsedAt: new Date() },
+          })
+          .catch(() => {}),
+      );
 
-      const rl = await checkRateLimit(`api-v1:${dbKey.userId}`, {
-        limit: 120,
-        windowMs: 60 * 1000,
-      });
-      if (!rl.allowed) {
-        return { ok: false, response: rateLimitResponse(rl.retryAfterSeconds) };
-      }
+      const rateLimited = await enforceAgentRateLimit(dbKey.userId);
+      if (rateLimited) return rateLimited;
 
       return { ok: true, userId: dbKey.userId };
     }
   } catch (error) {
+    dbLookupFailed = true;
     console.error("Database error during API key lookup:", error);
   }
 
@@ -77,15 +90,43 @@ export async function authenticateAgentRequest(
   const configuredKey = process.env.JOBTRACK_API_KEY?.trim();
   const configuredUserId = process.env.JOBTRACK_AGENT_USER_ID?.trim();
 
-  if (configuredKey && configuredUserId && safeCompare(providedKey, configuredKey)) {
-    const user = await prisma.user.findUnique({
-      where: { id: configuredUserId },
-      select: { id: true },
-    });
+  if (
+    configuredKey &&
+    configuredUserId &&
+    safeCompare(providedKey, configuredKey)
+  ) {
+    const rateLimited = await enforceAgentRateLimit(configuredUserId);
+    if (rateLimited) return rateLimited;
 
-    if (user) {
-      return { ok: true, userId: user.id };
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: configuredUserId },
+        select: { id: true },
+      });
+
+      if (user) {
+        return { ok: true, userId: user.id };
+      }
+    } catch (error) {
+      console.error("Database error during fallback API key lookup:", error);
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Service temporarily unavailable." },
+          { status: 503 },
+        ),
+      };
     }
+  }
+
+  if (dbLookupFailed) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Service temporarily unavailable." },
+        { status: 503 },
+      ),
+    };
   }
 
   return {

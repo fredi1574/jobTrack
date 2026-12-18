@@ -1,7 +1,7 @@
 "use client";
 import { resetLastStatusChangeDate } from "@/app/actions/application";
 import { Calendar } from "@/components/ui/calendar";
-import { getDaysSince } from "@/lib/date.utils";
+import { getDaysSinceUpdate, isApplicationStale } from "@/lib/stale-applications";
 import type { Application as PrismaApplication } from "@prisma/client";
 import { formatDuration, intervalToDuration, isToday } from "date-fns";
 import {
@@ -13,12 +13,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import type { ComponentProps } from "react";
+import type { Day as DayPickerDay } from "react-day-picker";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import DeleteApplicationModal from "./modal/DeleteApplicationModal";
 import { Button } from "./ui/button";
-
-const SKIP_NO_RESPONSE_STATUSES = new Set(["to apply", "rejected", "offer"]);
 
 function formatTime(date: Date): string {
   const hours = String(date.getHours()).padStart(2, "0");
@@ -32,6 +32,27 @@ function formatDayMonthYear(date: Date): string {
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
 }
+
+function ScheduleCalendarDay({
+  modifiers,
+  children,
+  className,
+  ...props
+}: ComponentProps<typeof DayPickerDay>) {
+  const hasInterview = Boolean(modifiers.interview);
+  return (
+    <td {...props} className={`relative ${className ?? ""}`}>
+      {children}
+      {hasInterview && (
+        <span className="absolute bottom-1 left-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-purple-500" />
+      )}
+    </td>
+  );
+}
+
+const SCHEDULE_CALENDAR_COMPONENTS = {
+  Day: ScheduleCalendarDay,
+};
 
 export default function ScheduleView({
   applications,
@@ -106,15 +127,10 @@ export default function ScheduleView({
   }, [applications]);
 
   const noResponseApplications = useMemo(() => {
-    return applications.filter((application) => {
-      if (SKIP_NO_RESPONSE_STATUSES.has(application.status.toLowerCase())) {
-        return false;
-      }
-      const daysSinceLastStatusChange = application.lastStatusChangeDate
-        ? getDaysSince(application.lastStatusChangeDate)
-        : 0;
-      return daysSinceLastStatusChange > 7;
-    });
+    const now = new Date();
+    return applications.filter((application) =>
+      isApplicationStale(application, now),
+    );
   }, [applications]);
 
   const mergedApplications = useMemo(() => {
@@ -153,19 +169,7 @@ export default function ScheduleView({
       <Calendar
         mode="single"
         className="mx-auto w-full max-w-[330px] shrink-0 rounded-lg border"
-        components={{
-          Day: ({ modifiers, children, className, ...props }) => {
-            const hasInterview = Boolean(modifiers.interview);
-            return (
-              <td {...props} className={`relative ${className ?? ""}`}>
-                {children}
-                {hasInterview && (
-                  <span className="absolute bottom-1 left-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-purple-500" />
-                )}
-              </td>
-            );
-          },
-        }}
+        components={SCHEDULE_CALENDAR_COMPONENTS}
         modifiers={{
           interview: interviewDates,
         }}
@@ -181,16 +185,23 @@ export default function ScheduleView({
       ) : (
         <ul className="space-y-2.5 pb-2">
           {mergedApplications.map((application) => {
+            const now = new Date();
             const interviewDateObj = application.interviewDate
               ? new Date(application.interviewDate)
               : null;
+            const hasUpcomingInterview =
+              application.status === "Interview" &&
+              interviewDateObj !== null &&
+              !Number.isNaN(interviewDateObj.getTime()) &&
+              interviewDateObj.getTime() >= now.getTime();
+            const isStale = isApplicationStale(application, now);
             const remainingText =
+              hasUpcomingInterview &&
               interviewDateObj &&
-              isToday(interviewDateObj) &&
-              interviewDateObj > new Date()
+              isToday(interviewDateObj)
                 ? formatDuration(
                     intervalToDuration({
-                      start: new Date(),
+                      start: now,
                       end: interviewDateObj,
                     }),
                     { format: ["hours", "minutes"] },
@@ -201,7 +212,7 @@ export default function ScheduleView({
               <li
                 key={application.id}
                 className={`flex w-full flex-col gap-2 rounded-lg border p-3.5 ${
-                  application.status === "Interview"
+                  hasUpcomingInterview
                     ? "border-purple-200 bg-purple-100/80 text-purple-900 dark:border-purple-500/30 dark:bg-purple-500/20 dark:text-purple-200"
                     : "border-red-200 bg-red-100/80 text-red-900 dark:border-red-500/30 dark:bg-red-500/20 dark:text-red-200"
                 }`}
@@ -218,7 +229,7 @@ export default function ScheduleView({
                   )}
                 </div>
 
-                {application.status === "Interview" && interviewDateObj && (
+                {hasUpcomingInterview && interviewDateObj && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <div className="flex items-center gap-1">
                       <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
@@ -245,18 +256,17 @@ export default function ScheduleView({
                   </div>
                 )}
 
-                {application.status !== "Interview" &&
-                  application.lastStatusChangeDate && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <ClockAlert className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        {getDaysSince(application.lastStatusChangeDate)} days
-                        since last status change
-                      </span>
-                    </div>
-                  )}
+                {isStale && (
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <ClockAlert className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {getDaysSinceUpdate(application, now)} days since last
+                      status change
+                    </span>
+                  </div>
+                )}
 
-                {application.status !== "Interview" && (
+                {isStale && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <Button
                       onClick={(event) =>

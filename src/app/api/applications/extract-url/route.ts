@@ -3,24 +3,134 @@ import { decryptSecret } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { metric } from "@vercel/functions";
+import dns from "node:dns/promises";
+import net from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 
-const PRIVATE_HOST_REGEX =
-  /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|0\.0\.0\.0)/i;
+const MAX_REDIRECTS = 5;
+const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MB cap to prevent OOM
 
-function isSafeExternalUrl(raw: string): URL | null {
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return null;
+function isPrivateIpv4(ip: string): boolean {
+  const parts = ip.split(".").map((p) => Number.parseInt(p, 10));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
+  if (a === 127) return true; // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / cloud metadata)
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+  if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0.0/24
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15
+  if (a >= 224) return true; // multicast & reserved
+  return false;
+}
+
+function isPrivateIp(rawIp: string): boolean {
+  const ip = rawIp.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const version = net.isIP(ip);
+  if (version === 4) {
+    return isPrivateIpv4(ip);
+  }
+  if (version === 6) {
+    if (ip === "::" || ip === "::1" || /^0(:0)*:0?1?$/.test(ip)) return true;
+    // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
+    if (ip.startsWith("::ffff:")) {
+      const suffix = ip.slice("::ffff:".length);
+      if (net.isIP(suffix) === 4) {
+        return isPrivateIpv4(suffix);
+      }
+      const hexParts = suffix.split(":");
+      if (hexParts.length === 2) {
+        const hi = Number.parseInt(hexParts[0], 16);
+        const lo = Number.parseInt(hexParts[1], 16);
+        if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+          const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+          return isPrivateIpv4(ipv4);
+        }
+      }
+      return true;
     }
-    if (PRIVATE_HOST_REGEX.test(parsed.hostname)) {
-      return null;
+    const firstHextet = Number.parseInt(ip.split(":")[0] || "0", 16);
+    if (Number.isNaN(firstHextet)) return true;
+    if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 (ULA)
+    if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
+    if ((firstHextet & 0xff00) === 0xff00) return true; // ff00::/8 (multicast)
+    return false;
+  }
+  return true;
+}
+
+async function validateSafeExternalUrl(raw: string): Promise<URL | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return null;
+  }
+
+  const bareHost = host.replace(/^\[|\]$/g, "");
+  if (net.isIP(bareHost)) {
+    return isPrivateIp(bareHost) ? null : parsed;
+  }
+
+  try {
+    const records = await dns.lookup(bareHost, { all: true, verbatim: true });
+    if (!records || records.length === 0) return null;
+    for (const record of records) {
+      if (isPrivateIp(record.address)) {
+        return null;
+      }
     }
     return parsed;
   } catch {
     return null;
   }
+}
+
+async function readTextWithLimit(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) {
+    return (await res.text()).slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      if (total + value.byteLength > maxBytes) {
+        chunks.push(value.subarray(0, maxBytes - total));
+        total = maxBytes;
+        await reader.cancel();
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
 }
 
 function detectJobSource(hostname: string): string {
@@ -36,6 +146,14 @@ function detectJobSource(hostname: string): string {
   return "Company Site";
 }
 
+function isJobPostingNode(item: unknown): item is Record<string, unknown> {
+  if (!item || typeof item !== "object") return false;
+  const typeVal = (item as Record<string, unknown>)["@type"];
+  if (typeVal === "JobPosting") return true;
+  if (Array.isArray(typeVal) && typeVal.includes("JobPosting")) return true;
+  return false;
+}
+
 function extractJsonLdJobPosting(html: string): Record<string, unknown> | null {
   const regex =
     /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -45,14 +163,14 @@ function extractJsonLdJobPosting(html: string): Record<string, unknown> | null {
       const parsed = JSON.parse(match[1].trim());
       const items = Array.isArray(parsed) ? parsed : [parsed];
       for (const item of items) {
-        if (item && typeof item === "object" && item["@type"] === "JobPosting") {
-          return item as Record<string, unknown>;
+        if (isJobPostingNode(item)) {
+          return item;
         }
-        if (item && Array.isArray(item["@graph"])) {
-          const found = item["@graph"].find(
-            (g: Record<string, unknown>) => g?.["@type"] === "JobPosting",
+        if (item && typeof item === "object" && Array.isArray((item as Record<string, unknown>)["@graph"])) {
+          const found = ((item as Record<string, unknown>)["@graph"] as unknown[]).find(
+            isJobPostingNode,
           );
-          if (found) return found as Record<string, unknown>;
+          if (found) return found;
         }
       }
     } catch {
@@ -78,11 +196,16 @@ function stripHtmlToText(html: string): string {
 }
 
 function extractMeta(html: string, key: string): string {
-  const re = new RegExp(
-    `<meta[^>]+(?:property|name)=["']${key}["'][^>]+content=["']([^"']+)["']`,
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const forward = new RegExp(
+    `<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["']`,
     "i",
   );
-  return re.exec(html)?.[1]?.trim() || "";
+  const reverse = new RegExp(
+    `<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["']`,
+    "i",
+  );
+  return forward.exec(html)?.[1]?.trim() || reverse.exec(html)?.[1]?.trim() || "";
 }
 
 function fallbackFromJsonLd(
@@ -145,8 +268,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const parsedUrl = isSafeExternalUrl(body.url || "");
-  if (!parsedUrl) {
+  let currentUrl = await validateSafeExternalUrl(body.url || "");
+  if (!currentUrl) {
     return NextResponse.json(
       { error: "Please enter a valid public http(s) job URL." },
       { status: 400 },
@@ -158,29 +281,65 @@ export async function POST(request: NextRequest) {
     const timeout = setTimeout(() => controller.abort(), 10_000);
     let html = "";
     try {
-      const res = await fetch(parsedUrl.toString(), {
-        signal: controller.signal,
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (compatible; JobTrackBot/1.0; +https://jobtrack.app)",
-          Accept: "text/html,application/xhtml+xml",
-        },
-        redirect: "follow",
-      });
-      if (!res.ok) {
+      let res: Response | null = null;
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        res = await fetch(currentUrl.toString(), {
+          signal: controller.signal,
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; JobTrackBot/1.0; +https://jobtrack.app)",
+            Accept: "text/html,application/xhtml+xml",
+          },
+          redirect: "manual",
+        });
+
+        if (res.status >= 300 && res.status < 400) {
+          const locationHeader = res.headers.get("location");
+          if (!locationHeader || hop === MAX_REDIRECTS) {
+            metric("applications.extract_url", 1, { outcome: "redirect_error" });
+            return NextResponse.json(
+              { error: "Too many redirects while fetching job page." },
+              { status: 422 },
+            );
+          }
+          let nextCandidate: string;
+          try {
+            nextCandidate = new URL(locationHeader, currentUrl).toString();
+          } catch {
+            return NextResponse.json(
+              { error: "Job page redirected to an invalid URL." },
+              { status: 400 },
+            );
+          }
+          const validatedNext = await validateSafeExternalUrl(nextCandidate);
+          if (!validatedNext) {
+            metric("applications.extract_url", 1, { outcome: "blocked_redirect" });
+            return NextResponse.json(
+              { error: "Job page redirected to a disallowed address." },
+              { status: 400 },
+            );
+          }
+          currentUrl = validatedNext;
+          continue;
+        }
+        break;
+      }
+
+      if (!res || !res.ok) {
         metric("applications.extract_url", 1, { outcome: "fetch_error" });
         return NextResponse.json(
           {
-            error: `Could not fetch job page (HTTP ${res.status}). Some sites block automated fetching — you can still fill the fields manually.`,
+            error: `Could not fetch job page (HTTP ${res?.status ?? "unknown"}). Some sites block automated fetching — you can still fill the fields manually.`,
           },
           { status: 422 },
         );
       }
-      html = await res.text();
+      html = await readTextWithLimit(res, MAX_HTML_BYTES);
     } finally {
       clearTimeout(timeout);
     }
 
+    const parsedUrl = currentUrl;
     const jsonLd = extractJsonLdJobPosting(html);
     const fallback = fallbackFromJsonLd(jsonLd, html, parsedUrl);
 
@@ -207,7 +366,7 @@ export async function POST(request: NextRequest) {
 
     const pageText = stripHtmlToText(html).slice(0, 10_000);
     const model = (
-      process.env.GEMINI_MODEL || "gemini-2.5-flash"
+      process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
     ).trim();
 
     const prompt = `Extract job posting details from the following webpage content and return a strict JSON object with these exact keys:
@@ -226,10 +385,13 @@ Page text:
 ${pageText}`;
 
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": geminiKey,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -237,6 +399,7 @@ ${pageText}`;
             temperature: 0.1,
           },
         }),
+        signal: AbortSignal.timeout(20_000),
       },
     );
 
@@ -249,9 +412,30 @@ ${pageText}`;
     }
 
     const geminiJson = await geminiRes.json();
-    const rawText =
-      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const extracted = JSON.parse(rawText);
+    const rawText = String(
+      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text || "",
+    )
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let extracted: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        extracted = parsed as Record<string, unknown>;
+      }
+    } catch {
+      extracted = null;
+    }
+
+    if (!extracted) {
+      metric("applications.extract_url", 1, { outcome: "fallback_ai_parse_error" });
+      return NextResponse.json({
+        data: { ...fallback, url: parsedUrl.toString() },
+        usedAi: false,
+      });
+    }
 
     const salaryDigits =
       typeof extracted.salary === "number"

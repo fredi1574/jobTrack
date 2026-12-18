@@ -54,4 +54,19 @@ describe("generateChartDataByDate", () => {
     expect(data[0].date).toMatch(/\d{2}$/);
     expect(data[data.length - 1].date).toMatch(/Dec 16, 26/);
   });
+
+  it("buckets UTC-midnight appliedAt timestamps onto their exact UTC date", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-02T12:00:00.000Z"));
+
+    const data = generateChartDataByDate([
+      makeApp(new Date("2026-03-01T00:00:00.000Z")),
+      makeApp(new Date("2026-03-02T00:00:00.000Z")),
+    ]);
+
+    expect(data).toEqual([
+      { date: "Mar 1", count: 1 },
+      { date: "Mar 2", count: 1 },
+    ]);
+  });
 });

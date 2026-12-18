@@ -10,27 +10,27 @@ import { useMemo } from "react";
 import { Cell, Label, Pie, PieChart } from "recharts";
 
 const chartConfig = {
-  "To Apply": {
+  "to-apply": {
     label: "To Apply",
     color: "hsl(var(--chart-to-apply))",
   },
-  Applied: {
+  applied: {
     label: "Applied",
     color: "hsl(var(--chart-applied))",
   },
-  Assessment: {
+  assessment: {
     label: "Assessment",
     color: "hsl(var(--chart-assessment))",
   },
-  Interview: {
+  interview: {
     label: "Interview",
     color: "hsl(var(--chart-interview))",
   },
-  Offer: {
+  offer: {
     label: "Offer",
     color: "hsl(var(--chart-offer))",
   },
-  Rejected: {
+  rejected: {
     label: "Rejected",
     color: "hsl(var(--chart-rejected))",
   },
@@ -38,14 +38,15 @@ const chartConfig = {
 
 const FALLBACK_COLOR = "hsl(215 16% 55%)";
 
-function getStatusColor(status: string): string {
-  const direct = chartConfig[status as keyof typeof chartConfig];
-  if (direct?.color) return direct.color;
+function getStatusConfigKey(status: string): string {
+  const slug = status.trim().toLowerCase().replace(/\s+/g, "-");
+  return slug in chartConfig ? slug : status;
+}
 
-  const matchedKey = (
-    Object.keys(chartConfig) as (keyof typeof chartConfig)[]
-  ).find((key) => key.toLowerCase() === status.toLowerCase());
-  return matchedKey ? chartConfig[matchedKey].color : FALLBACK_COLOR;
+function getStatusColor(status: string): string {
+  const key = getStatusConfigKey(status);
+  const matched = chartConfig[key as keyof typeof chartConfig];
+  return matched?.color ?? FALLBACK_COLOR;
 }
 
 export default function StatusDistribution({
@@ -66,6 +67,7 @@ export default function StatusDistribution({
     return Object.entries(statusCounts)
       .map(([status, count]) => ({
         status,
+        statusKey: getStatusConfigKey(status),
         count,
       }))
       .sort((a, b) => b.count - a.count);
@@ -95,7 +97,7 @@ export default function StatusDistribution({
           />
           <Pie
             data={pieData}
-            nameKey="status"
+            nameKey="statusKey"
             dataKey="count"
             innerRadius="62%"
             outerRadius="88%"

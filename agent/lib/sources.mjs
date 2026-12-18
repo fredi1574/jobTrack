@@ -30,16 +30,15 @@ export async function discoverFromGreenhouse() {
           const location = job.location?.name || "";
           if (!title || !job.absolute_url) continue;
 
-          const plainDesc = String(job.content || "")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 2200);
+          const decodedContent = decodeHtmlEntities(String(job.content || ""));
+          const plainDesc = decodeHtmlEntities(
+            decodedContent.replace(/<[^>]+>/g, " "),
+          ).slice(0, 2200);
 
           boardResults.push({
             company,
             position: title.trim(),
-            location: location.trim() || "Central Israel",
+            location: location.trim() || (isIsraeli ? "Central Israel" : ""),
             url: job.absolute_url,
             jobSource: "Greenhouse",
             description: plainDesc,
@@ -81,7 +80,7 @@ export async function discoverFromLever() {
           boardResults.push({
             company,
             position: title.trim(),
-            location: location.trim() || "Central Israel",
+            location: location.trim() || (isIsraeli ? "Central Israel" : ""),
             url,
             jobSource: "Lever",
             description: plainDesc,
@@ -158,20 +157,19 @@ export async function discoverFromSmartRecruiters() {
           const remoteFlag = job.location?.remote ? " (Remote)" : "";
           const location =
             [city, country].filter(Boolean).join(", ") + remoteFlag;
-          const url =
-            job.ref ||
-            (job.id
-              ? `https://jobs.smartrecruiters.com/${slug}/${job.id}`
-              : "");
+          const url = job.id
+            ? `https://jobs.smartrecruiters.com/${slug}/${job.id}`
+            : "";
           if (!title || !url) continue;
 
+          const resolvedLocation = location.trim() || (isIsraeli ? "Israel" : "");
           boardResults.push({
             company: job.company?.name || company,
             position: title.trim(),
-            location: location.trim() || "Israel",
+            location: resolvedLocation,
             url,
             jobSource: "SmartRecruiters",
-            description: `${title} at ${company} in ${location || "Israel"} (${job.department?.label || "Engineering"}).`,
+            description: `${title} at ${company}${resolvedLocation ? ` in ${resolvedLocation}` : ""} (${job.department?.label || "Engineering"}).`,
             isIsraeliCompany: Boolean(isIsraeli),
           });
         }
@@ -353,10 +351,11 @@ export async function discoverFromLinkedInForUser(
   queryCache,
 ) {
   const queries = buildLinkedInQueriesForUser(resumePreferences);
-  const israelFocused = isIsraelFocusedPreferences(resumePreferences);
   const results = [];
+  let rateLimited = false;
 
   for (const { keywords, location } of queries) {
+    if (rateLimited) break;
     for (const start of ["0", "25"]) {
       const cacheKey = `${keywords.toLowerCase()}::${location.toLowerCase()}::${start}`;
       if (queryCache.has(cacheKey)) {
@@ -383,6 +382,10 @@ export async function discoverFromLinkedInForUser(
             signal: AbortSignal.timeout(15_000),
           },
         );
+        if (res.status === 429) {
+          rateLimited = true;
+          break;
+        }
         if (!res.ok) {
           queryCache.set(cacheKey, []);
           continue;
@@ -419,7 +422,7 @@ export async function discoverFromLinkedInForUser(
             url,
             jobSource: "LinkedIn",
             description: `${title} at ${company} in ${loc} (discovered via LinkedIn public job search for "${keywords}").`,
-            isIsraeliCompany: israelFocused || ISRAEL_LOCATION_RE.test(loc),
+            isIsraeliCompany: ISRAEL_LOCATION_RE.test(loc),
           });
         }
       } catch {

@@ -25,6 +25,18 @@ describe("ats detection", () => {
     expect(detectSupportedAts(null)).toBeNull();
   });
 
+  it("rejects spoofed subdomains, substring lookalikes, and non-http protocols", () => {
+    expect(detectSupportedAts("https://clever.com/careers/123")).toBeNull();
+    expect(detectSupportedAts("https://deliver.co/jobs/456")).toBeNull();
+    expect(
+      detectSupportedAts("https://greenhouse.io.attacker.com/jobs/1"),
+    ).toBeNull();
+    expect(
+      detectSupportedAts("https://evil-lever.co/acme/abc-123"),
+    ).toBeNull();
+    expect(detectSupportedAts("ftp://jobs.lever.co/acme/abc-123")).toBeNull();
+  });
+
   it("formats display names", () => {
     expect(getAtsDisplayName("greenhouse")).toBe("Greenhouse");
     expect(getAtsDisplayName("lever")).toBe("Lever");

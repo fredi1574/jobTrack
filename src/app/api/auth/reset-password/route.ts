@@ -43,14 +43,22 @@ export async function POST(req: Request) {
     );
   }
 
+  if (password.length > 72) {
+    return NextResponse.json(
+      { error: "Password must be at most 72 characters long." },
+      { status: 400 },
+    );
+  }
+
   try {
     const tokenHash = createHash("sha256").update(token).digest("hex");
+    const now = new Date();
     const record = await prisma.passwordResetToken.findUnique({
       where: { tokenHash },
       select: { id: true, userId: true, expiresAt: true, usedAt: true },
     });
 
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (!record || record.usedAt || record.expiresAt <= now) {
       metric("auth.password_reset_completed", 1, { outcome: "invalid_token" });
       return NextResponse.json(
         { error: "This reset link is invalid or has expired." },
@@ -59,16 +67,32 @@ export async function POST(req: Request) {
     }
 
     const hashedPassword = await hash(password, 12);
-    await prisma.$transaction([
-      prisma.user.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: {
+          id: record.id,
+          usedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        return false;
+      }
+      await tx.user.update({
         where: { id: record.userId },
         data: { password: hashedPassword },
-      }),
-      prisma.passwordResetToken.update({
-        where: { id: record.id },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+      });
+      return true;
+    });
+
+    if (!updated) {
+      metric("auth.password_reset_completed", 1, { outcome: "invalid_token" });
+      return NextResponse.json(
+        { error: "This reset link is invalid or has expired." },
+        { status: 400 },
+      );
+    }
 
     metric("auth.password_reset_completed", 1, { outcome: "success" });
     return NextResponse.json({

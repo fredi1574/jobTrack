@@ -6,6 +6,7 @@ import { encryptSecret, maskApiKey } from "@/lib/crypto";
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@/lib/currency";
 import { sendPhoneNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   resumePreferencesSchema,
   type ResumePreferences,
@@ -25,16 +26,7 @@ const createApiKeySchema = z.object({
 });
 
 const notificationSettingsSchema = z.object({
-  telegramChatId: z
-    .string()
-    .trim()
-    .max(64)
-    .optional()
-    .default("")
-    .refine(
-      (val) => !val || /^-?\d+$/.test(val),
-      "Telegram Chat ID must be numeric (e.g. 123456789).",
-    ),
+  telegramChatId: z.string().trim().max(64).optional(),
   agentMinFitScore: z.coerce
     .number()
     .int("Minimum fit score must be a whole number.")
@@ -124,7 +116,7 @@ export async function revokeApiKey(id: string) {
 }
 
 export async function updateNotificationSettings(input: {
-  telegramChatId: string;
+  telegramChatId?: string;
   agentMinFitScore?: number;
 }) {
   const session = await getServerAuthSession();
@@ -141,33 +133,39 @@ export async function updateNotificationSettings(input: {
   }
 
   try {
-    const nextChatId = parsed.data.telegramChatId || null;
-    if (nextChatId) {
-      const conflict = await prisma.user.findFirst({
-        where: {
-          telegramChatId: nextChatId,
-          id: { not: session.user.id },
-        },
-        select: { id: true },
+    const updateData: Prisma.UserUpdateInput = {};
+
+    if (parsed.data.telegramChatId !== undefined) {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { telegramChatId: true },
       });
-      if (conflict) {
+      const requestedChatId = parsed.data.telegramChatId || null;
+      if (
+        requestedChatId !== null &&
+        requestedChatId !== currentUser?.telegramChatId
+      ) {
         return {
           success: false as const,
           error:
-            "This Telegram Chat ID is already linked to another JobTrack account.",
+            'Please use "Connect Telegram in 1 Click" to verify and link your Telegram account.',
         };
+      }
+      if (requestedChatId === null) {
+        updateData.telegramChatId = null;
       }
     }
 
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: {
-        telegramChatId: nextChatId,
-        ...(parsed.data.agentMinFitScore !== undefined
-          ? { agentMinFitScore: parsed.data.agentMinFitScore }
-          : {}),
-      },
-    });
+    if (parsed.data.agentMinFitScore !== undefined) {
+      updateData.agentMinFitScore = parsed.data.agentMinFitScore;
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      await prisma.user.update({
+        where: { id: session.user.id },
+        data: updateData,
+      });
+    }
     revalidateTag(settingsTag(session.user.id));
     revalidatePath("/settings");
     return { success: true as const };
@@ -176,6 +174,33 @@ export async function updateNotificationSettings(input: {
     return {
       success: false as const,
       error: "Failed to save notification settings.",
+    };
+  }
+}
+
+export async function disconnectTelegram() {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false as const, error: "Unauthorized" };
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: session.user.id },
+      data: {
+        telegramChatId: null,
+        telegramLinkToken: null,
+        telegramLinkTokenExpiresAt: null,
+      },
+    });
+    revalidateTag(settingsTag(session.user.id));
+    revalidatePath("/settings");
+    return { success: true as const };
+  } catch (error) {
+    console.error("Failed to disconnect Telegram:", error);
+    return {
+      success: false as const,
+      error: "Failed to disconnect Telegram.",
     };
   }
 }
@@ -227,6 +252,17 @@ export async function sendTestNotification() {
     return { success: false as const, error: "Unauthorized" };
   }
 
+  const rl = await checkRateLimit(`test-notif:${session.user.id}`, {
+    limit: 5,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return {
+      success: false as const,
+      error: `Too many test messages. Please wait ${rl.retryAfterSeconds}s before trying again.`,
+    };
+  }
+
   const result = await sendPhoneNotification(
     {
       title: "JobTrack Test Notification",
@@ -241,7 +277,7 @@ export async function sendTestNotification() {
       success: false as const,
       error:
         result.errors[0] ||
-        "Telegram is not ready yet. Save your numeric Chat ID above and make sure you've tapped Start in the Telegram bot.",
+        'Telegram is not connected yet. Click "Connect Telegram in 1 Click" above and tap Start in the bot.',
     };
   }
 

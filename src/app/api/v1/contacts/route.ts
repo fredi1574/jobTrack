@@ -59,6 +59,22 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    let validatedApplicationId: string | null = null;
+    const rawAppId = parsed.data.applicationId?.trim();
+    if (rawAppId) {
+      const ownedApp = await prisma.application.findFirst({
+        where: { id: rawAppId, UserId: auth.userId },
+        select: { id: true },
+      });
+      if (!ownedApp) {
+        return NextResponse.json(
+          { error: "Linked application not found." },
+          { status: 400 },
+        );
+      }
+      validatedApplicationId = ownedApp.id;
+    }
+
     const contact = await prisma.contact.create({
       data: {
         userId: auth.userId,
@@ -68,6 +84,7 @@ export async function POST(request: NextRequest) {
         company: parsed.data.company || null,
         position: parsed.data.position || null,
         notes: parsed.data.notes || null,
+        applicationId: validatedApplicationId,
       },
     });
 

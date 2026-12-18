@@ -1,6 +1,7 @@
 "use client";
 import type { Session } from "next-auth";
 import { SessionProvider } from "next-auth/react";
+import { useTheme } from "next-themes";
 import { Toaster } from "sonner";
 
 interface SessionWrapperProps {
@@ -12,9 +13,13 @@ export default function SessionWrapper({
   session,
   children,
 }: SessionWrapperProps) {
+  const { resolvedTheme } = useTheme();
   return (
     <SessionProvider session={session}>
-      <Toaster theme="system" duration={2000} />
+      <Toaster
+        theme={resolvedTheme === "dark" ? "dark" : "light"}
+        duration={2000}
+      />
       {children}
     </SessionProvider>
   );

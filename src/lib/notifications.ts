@@ -2,6 +2,7 @@ import "server-only";
 
 import { detectSupportedAts } from "@/lib/ats";
 import { prisma } from "@/lib/prisma";
+import { ensureUrlProtocol } from "@/lib/utils";
 
 export interface TelegramInlineButton {
   text: string;
@@ -29,18 +30,21 @@ export function buildJobAlertButtons(params: {
 }): TelegramInlineButton[][] {
   const rows: TelegramInlineButton[][] = [];
 
+  const safeJobUrl = ensureUrlProtocol(params.jobUrl);
+  const safeResumeUrl = ensureUrlProtocol(params.resumeUrl);
+
   const linkRow: TelegramInlineButton[] = [];
-  if (params.jobUrl) {
-    linkRow.push({ text: "🔗 Open Job", url: params.jobUrl });
+  if (safeJobUrl) {
+    linkRow.push({ text: "🔗 Open Job", url: safeJobUrl });
   }
-  if (params.resumeUrl) {
-    linkRow.push({ text: "📄 Tailored CV", url: params.resumeUrl });
+  if (safeResumeUrl) {
+    linkRow.push({ text: "📄 Tailored CV", url: safeResumeUrl });
   }
   if (linkRow.length > 0) {
     rows.push(linkRow);
   }
 
-  if (detectSupportedAts(params.jobUrl)) {
+  if (detectSupportedAts(safeJobUrl)) {
     rows.push([
       {
         text: "🤖 Auto-Apply with Tailored CV",
@@ -105,17 +109,18 @@ export async function sendPhoneNotification(
   if (telegramToken && telegramChatId) {
     try {
       const textLines = [
-        `*${escapeTelegramMarkdown(payload.title)}*`,
-        escapeTelegramMarkdown(payload.message),
+        `<b>${escapeTelegramHtml(payload.title)}</b>`,
+        escapeTelegramHtml(payload.message),
       ];
-      if (payload.url) {
-        textLines.push(`\n${payload.url}`);
+      const safeUrl = ensureUrlProtocol(payload.url);
+      if (safeUrl) {
+        textLines.push(`\n<a href="${escapeTelegramHtml(safeUrl)}">${escapeTelegramHtml(safeUrl)}</a>`);
       }
 
       const body: Record<string, unknown> = {
         chat_id: telegramChatId,
         text: textLines.join("\n"),
-        parse_mode: "Markdown",
+        parse_mode: "HTML",
         disable_web_page_preview: Boolean(payload.inlineButtons?.length),
       };
 
@@ -129,6 +134,7 @@ export async function sendPhoneNotification(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(10_000),
         },
       );
 
@@ -163,22 +169,31 @@ export async function sendTelegramDirectMessage(
   const body: Record<string, unknown> = {
     chat_id: chatId,
     text,
-    parse_mode: "Markdown",
+    parse_mode: "HTML",
     disable_web_page_preview: true,
   };
   if (inlineButtons && inlineButtons.length > 0) {
     body.reply_markup = { inline_keyboard: inlineButtons };
   }
 
-  const res = await fetch(
-    `https://api.telegram.org/bot${telegramToken}/sendMessage`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
-  return res.ok;
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${telegramToken}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!res.ok) {
+      console.error("Telegram sendMessage failed:", res.status, await res.text().catch(() => ""));
+    }
+    return res.ok;
+  } catch (err) {
+    console.error("Telegram sendMessage error:", err);
+    return false;
+  }
 }
 
 export async function answerTelegramCallbackQuery(
@@ -189,18 +204,26 @@ export async function answerTelegramCallbackQuery(
   const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!telegramToken) return;
 
-  await fetch(
-    `https://api.telegram.org/bot${telegramToken}/answerCallbackQuery`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        callback_query_id: callbackQueryId,
-        text,
-        show_alert: showAlert,
-      }),
-    },
-  );
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${telegramToken}/answerCallbackQuery`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          callback_query_id: callbackQueryId,
+          text,
+          show_alert: showAlert,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!res.ok) {
+      console.error("Telegram answerCallbackQuery failed:", res.status, await res.text().catch(() => ""));
+    }
+  } catch (err) {
+    console.error("Telegram answerCallbackQuery error:", err);
+  }
 }
 
 export async function editTelegramMessage(
@@ -216,21 +239,37 @@ export async function editTelegramMessage(
     chat_id: chatId,
     message_id: messageId,
     text,
-    parse_mode: "Markdown",
+    parse_mode: "HTML",
     disable_web_page_preview: true,
     reply_markup: { inline_keyboard: inlineButtons ?? [] },
   };
 
-  await fetch(
-    `https://api.telegram.org/bot${telegramToken}/editMessageText`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${telegramToken}/editMessageText`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!res.ok) {
+      console.error("Telegram editMessageText failed:", res.status, await res.text().catch(() => ""));
+    }
+  } catch (err) {
+    console.error("Telegram editMessageText error:", err);
+  }
+}
+
+export function escapeTelegramHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 export function escapeTelegramMarkdown(text: string): string {
-  return text.replace(/([_*`\[])/g, "\\$1");
+  return text.replace(/([\\_*`\[])/g, "\\$1");
 }

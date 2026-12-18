@@ -13,7 +13,7 @@ on:
       dry_run:
         description: "Dry run (generate PDFs only, do not write to JobTrack or notify)"
         required: false
-        default: "false"
+        default: false
         type: boolean
       max_jobs:
         description: "Maximum number of new jobs to log"
@@ -36,6 +36,13 @@ on:
         default: ""
         type: string
 
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job-agent-${{ inputs.user_id || 'scheduled' }}
+  cancel-in-progress: false
+
 jobs:
   discover-and-tailor:
     runs-on: ubuntu-latest
@@ -51,7 +58,7 @@ jobs:
           node-version: "20"
 
       - name: Install Vercel Blob client (for attaching tailored PDFs)
-        run: npm install --no-save @vercel/blob
+        run: npm install --no-save @vercel/blob@1.0.0
 
       - name: Restore master-resume.json from GitHub Secret (single-user fallback)
         env:
@@ -86,12 +93,3 @@ jobs:
           NOTIFY_ON_EMPTY: ${{ inputs.notify_on_empty || 'false' }}
           TARGET_USER_ID: ${{ inputs.user_id }}
         run: node agent/discover-jobs.mjs
-
-      - name: Upload Tailored Resume PDFs as Workflow Artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tailored-resumes-${{ github.run_number }}
-          path: agent/resumes/*.pdf
-          retention-days: 30
-          if-no-files-found: ignore

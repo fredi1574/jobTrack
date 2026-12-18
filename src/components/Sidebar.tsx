@@ -26,6 +26,8 @@ function getInitials(name?: string | null, email?: string | null): string {
   return source.slice(0, 2).toUpperCase();
 }
 
+const SIDEBAR_COLLAPSED_KEY = "jobtrack:sidebarCollapsed";
+
 export default function Sidebar() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
@@ -35,7 +37,23 @@ export default function Sidebar() {
 
   useEffect(() => {
     setMounted(true);
+    try {
+      if (window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true") {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
+
+  const toggleCollapsed = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const isDarkMode = mounted && resolvedTheme === "dark";
   const displayName =
@@ -70,7 +88,7 @@ export default function Sidebar() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setCollapsed(true)}
+            onClick={() => toggleCollapsed(true)}
             aria-label="Collapse sidebar"
             className="text-muted-foreground hover:text-foreground size-8"
           >
@@ -83,7 +101,7 @@ export default function Sidebar() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setCollapsed(false)}
+          onClick={() => toggleCollapsed(false)}
           aria-label="Expand sidebar"
           className="text-muted-foreground hover:text-foreground mx-auto mt-2 size-8"
         >
@@ -126,7 +144,7 @@ export default function Sidebar() {
       </div>
 
       {/* Primary Navigation */}
-      <div className="mt-6 flex-grow">
+      <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
         <SidebarNav collapsed={collapsed} />
       </div>
 
@@ -192,6 +210,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={() => signOut({ callbackUrl: "/" })}
+          aria-label="Sign out"
           title={collapsed ? "Sign out" : undefined}
           className={`text-muted-foreground mt-1 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 ${
             collapsed ? "justify-center px-2" : ""

@@ -15,10 +15,15 @@ const initialState: ActionResult = {
   success: false,
 };
 
-function SubmitButton() {
+function SubmitButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} className="w-full" size="lg">
+    <Button
+      type="submit"
+      disabled={pending || disabled}
+      className="w-full"
+      size="lg"
+    >
       {pending ? (
         <>
           <Loader className="h-4 w-4 animate-spin" />
@@ -73,7 +78,7 @@ export function CSVImportForm({ onSuccess }: CSVImportFormProps) {
       <div>
         <label
           htmlFor="csv-upload"
-          className="relative flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-gray-50 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:hover:border-gray-500 dark:hover:bg-gray-600"
+          className="focus-within:ring-ring relative flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed bg-gray-50 transition-colors focus-within:ring-2 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:hover:border-gray-500 dark:hover:bg-gray-600"
         >
           {selectedFile ? (
             <div className="text-center">
@@ -110,7 +115,7 @@ export function CSVImportForm({ onSuccess }: CSVImportFormProps) {
             type="file"
             name="file"
             accept=".csv,text/csv"
-            className="hidden"
+            className="sr-only"
             onChange={handleFileChange}
           />
         </label>
@@ -131,7 +136,7 @@ export function CSVImportForm({ onSuccess }: CSVImportFormProps) {
         </ul>
       </div>
 
-      <SubmitButton />
+      <SubmitButton disabled={!selectedFile} />
     </form>
   );
 }

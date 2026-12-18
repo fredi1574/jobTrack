@@ -1,5 +1,5 @@
 import {
-  escapeTelegramMarkdown,
+  escapeTelegramHtml,
   type TelegramInlineButton,
 } from "@/lib/notifications";
 import {
@@ -59,14 +59,14 @@ export function buildMinScoreMessage(
   updated = false,
 ): string {
   const header = updated
-    ? `*🎯 Minimum AI Fit Score Updated: ${currentScore}/100*`
-    : `*🎯 Minimum AI Fit Score: ${currentScore}/100*`;
+    ? `<b>🎯 Minimum AI Fit Score Updated: ${currentScore}/100</b>`
+    : `<b>🎯 Minimum AI Fit Score: ${currentScore}/100</b>`;
   return [
     header,
     "",
     "Only jobs scoring at or above this threshold will be saved to JobTrack and sent to Telegram.",
     "",
-    "Tap a preset below, or send `/minscore <0-100>` (e.g. `/minscore 65`).",
+    "Tap a preset below, or send <code>/minscore &lt;0-100&gt;</code> (e.g. <code>/minscore 65</code>).",
   ].join("\n");
 }
 
@@ -76,19 +76,19 @@ export function buildResumeMenuMessage(
 ): string {
   const lines = [
     statusBanner
-      ? `*📄 Resume Preferences — ${escapeTelegramMarkdown(statusBanner)}*`
-      : "*📄 Resume Preferences*",
+      ? `<b>📄 Resume Preferences — ${escapeTelegramHtml(statusBanner)}</b>`
+      : "<b>📄 Resume Preferences</b>",
     "",
-    `• *Track:* ${escapeTelegramMarkdown(formatTrackLabel(prefs.preferredTrack))}`,
-    `• *AI Summary Tailoring:* ${prefs.aiSummaryTailoring ? "ON" : "OFF"}`,
-    `• *Custom Headline:* ${prefs.customHeadline ? escapeTelegramMarkdown(prefs.customHeadline) : "_Default (from track)_"}`,
-    `• *Highlighted Skills:* ${prefs.highlightedSkills.length > 0 ? escapeTelegramMarkdown(prefs.highlightedSkills.join(", ")) : "_None_"}`,
-    `• *AI Tailoring Note:* ${prefs.tailoringNote ? escapeTelegramMarkdown(prefs.tailoringNote) : "_None_"}`,
+    `• <b>Track:</b> ${escapeTelegramHtml(formatTrackLabel(prefs.preferredTrack))}`,
+    `• <b>AI Summary Tailoring:</b> ${prefs.aiSummaryTailoring ? "ON" : "OFF"}`,
+    `• <b>Custom Headline:</b> ${prefs.customHeadline ? escapeTelegramHtml(prefs.customHeadline) : "<i>Default (from track)</i>"}`,
+    `• <b>Highlighted Skills:</b> ${prefs.highlightedSkills.length > 0 ? escapeTelegramHtml(prefs.highlightedSkills.join(", ")) : "<i>None</i>"}`,
+    `• <b>AI Tailoring Note:</b> ${prefs.tailoringNote ? escapeTelegramHtml(prefs.tailoringNote) : "<i>None</i>"}`,
     "",
-    "*Quick text commands:*",
-    "`/resume headline <text | clear>`",
-    "`/resume skills <a, b, c | add <x> | remove <x> | clear>`",
-    "`/resume note <text | clear>`",
+    "<b>Quick text commands:</b>",
+    "<code>/resume headline &lt;text | clear&gt;</code>",
+    "<code>/resume skills &lt;a, b, c | add &lt;x&gt; | remove &lt;x&gt; | clear&gt;</code>",
+    "<code>/resume note &lt;text | clear&gt;</code>",
   ];
   return lines.join("\n");
 }
@@ -139,42 +139,44 @@ export function buildFiltersMenuMessage(
 ): string {
   const seniorityText =
     prefs.seniorityLevels.length > 0
-      ? prefs.seniorityLevels.map(formatSeniorityLabel).join(", ")
-      : "_Default (Junior)_";
+      ? escapeTelegramHtml(
+          prefs.seniorityLevels.map(formatSeniorityLabel).join(", "),
+        )
+      : "<i>Default (Junior)</i>";
   const workModeText =
     prefs.workModes.length > 0
-      ? prefs.workModes.map(formatWorkModeLabel).join(", ")
-      : "_Any (Remote, Hybrid, On-site)_";
+      ? escapeTelegramHtml(prefs.workModes.map(formatWorkModeLabel).join(", "))
+      : "<i>Any (Remote, Hybrid, On-site)</i>";
   const rolesText =
     prefs.targetRoles.length > 0
-      ? escapeTelegramMarkdown(prefs.targetRoles.join(", "))
-      : "_Default (DevOps, Full-Stack, Backend, Frontend)_";
+      ? escapeTelegramHtml(prefs.targetRoles.join(", "))
+      : "<i>Default (DevOps, Full-Stack, Backend, Frontend)</i>";
   const excludeText =
     prefs.excludeRoles.length > 0
-      ? escapeTelegramMarkdown(prefs.excludeRoles.join(", "))
-      : "_Default_";
+      ? escapeTelegramHtml(prefs.excludeRoles.join(", "))
+      : "<i>Default</i>";
   const locationsText =
     prefs.targetLocations.length > 0
-      ? escapeTelegramMarkdown(prefs.targetLocations.join(", "))
-      : "_Default (Central Israel + Remote)_";
+      ? escapeTelegramHtml(prefs.targetLocations.join(", "))
+      : "<i>Default (Central Israel + Remote)</i>";
 
   const lines = [
     statusBanner
-      ? `*🔍 Job Search Filters — ${escapeTelegramMarkdown(statusBanner)}*`
-      : "*🔍 Job Search Filters*",
+      ? `<b>🔍 Job Search Filters — ${escapeTelegramHtml(statusBanner)}</b>`
+      : "<b>🔍 Job Search Filters</b>",
     "",
-    `• *Seniority:* ${seniorityText}`,
-    `• *Work Modes:* ${workModeText}`,
-    `• *Target Roles:* ${rolesText}`,
-    `• *Extra Exclusions:* ${excludeText}`,
-    `• *Locations:* ${locationsText}`,
-    `• *Gemini Web Search:* ${prefs.enableGeminiSearch ? "ON" : "OFF"}`,
+    `• <b>Seniority:</b> ${seniorityText}`,
+    `• <b>Work Modes:</b> ${workModeText}`,
+    `• <b>Target Roles:</b> ${rolesText}`,
+    `• <b>Extra Exclusions:</b> ${excludeText}`,
+    `• <b>Locations:</b> ${locationsText}`,
+    `• <b>Gemini Web Search:</b> ${prefs.enableGeminiSearch ? "ON" : "OFF"}`,
     "",
-    "*Quick text commands:*",
-    "`/filters roles <a, b | add <x> | remove <x> | clear>`",
-    "`/filters exclude <a, b | add <x> | remove <x> | clear>`",
-    "`/filters locations <a, b | add <x> | remove <x> | clear>`",
-    "`/filters gemini <on | off>`",
+    "<b>Quick text commands:</b>",
+    "<code>/filters roles &lt;a, b | add &lt;x&gt; | remove &lt;x&gt; | clear&gt;</code>",
+    "<code>/filters exclude &lt;a, b | add &lt;x&gt; | remove &lt;x&gt; | clear&gt;</code>",
+    "<code>/filters locations &lt;a, b | add &lt;x&gt; | remove &lt;x&gt; | clear&gt;</code>",
+    "<code>/filters gemini &lt;on | off&gt;</code>",
   ];
   return lines.join("\n");
 }

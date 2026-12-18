@@ -8,6 +8,14 @@ import {
 import StatusDropdown from "@/components/applicationItem/StatusDropdown";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,7 +27,7 @@ import {
 } from "@/lib/agent-match";
 import { POSSIBLE_APPLICATION_STATUSES, STATUS_ICONS } from "@/lib/constants";
 import { formatSalary, type CurrencyCode } from "@/lib/currency";
-import { getDaysSince } from "@/lib/date.utils";
+import { isApplicationStale } from "@/lib/stale-applications";
 import { cn } from "@/lib/utils";
 import type { ApplicationStatus } from "@/types/application";
 import type { Application as PrismaApplication } from "@prisma/client";
@@ -61,7 +69,6 @@ interface ApplicationListProps {
 }
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
-const TERMINAL_STATUSES = new Set(["to apply", "rejected", "offer"]);
 
 function formatUtcDate(dateInput: Date | string | null): string {
   if (!dateInput) return "—";
@@ -91,6 +98,7 @@ export default function ApplicationList({
     useState<PrismaApplication | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
   const [isBulkPending, startBulkTransition] = useTransition();
@@ -111,7 +119,11 @@ export default function ApplicationList({
   );
   const safePage = Math.min(page, totalPages);
 
-  // Keep page within bounds and prune stale selected IDs when filters/data change
+  // Reset pagination to page 1 when filter/sort changes and keep within bounds
+  useEffect(() => {
+    setPage(1);
+  }, [applications.length, sortColumn, sortDirection]);
+
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -185,17 +197,11 @@ export default function ApplicationList({
     });
   };
 
-  const handleBulkDelete = () => {
+  const handleConfirmBulkDelete = () => {
     const ids = Array.from(selectedIds);
-    if (
-      !window.confirm(
-        `Delete ${ids.length} selected application${ids.length === 1 ? "" : "s"}? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
     startBulkTransition(async () => {
       const res = await bulkDeleteApplications(ids);
+      setBulkDeleteConfirmOpen(false);
       if (res.success) {
         toast.success(
           `Deleted ${res.deletedCount ?? ids.length} application(s).`,
@@ -288,17 +294,22 @@ export default function ApplicationList({
           {paginatedApps.map((app) => {
             const matchMeta = parseAgentMatchMeta(app.notes);
             const isSelected = selectedIds.has(app.id);
-            const isStale =
-              !TERMINAL_STATUSES.has(app.status.toLowerCase()) &&
-              app.lastStatusChangeDate &&
-              getDaysSince(app.lastStatusChangeDate) > 7;
+            const isStale = isApplicationStale(app);
 
             return (
               <div
                 key={app.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => setViewingApplication(app)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setViewingApplication(app);
+                  }
+                }}
                 className={cn(
-                  "hover:bg-muted/35 group cursor-pointer px-4 py-3 transition-colors",
+                  "hover:bg-muted/35 focus-visible:ring-ring group cursor-pointer px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                   isSelected && "bg-primary/5",
                 )}
               >
@@ -345,7 +356,7 @@ export default function ApplicationList({
                       </div>
                       <div className="text-muted-foreground flex items-center gap-2 text-xs">
                         <span className="truncate">{app.position}</span>
-                        {app.salary && (
+                        {app.salary != null && app.salary > 0 && (
                           <span className="text-foreground/75 shrink-0 font-medium tabular-nums">
                             · {formatSalary(app.salary, currency)}
                           </span>
@@ -608,7 +619,7 @@ export default function ApplicationList({
               variant="ghost"
               size="sm"
               disabled={isBulkPending}
-              onClick={handleBulkDelete}
+              onClick={() => setBulkDeleteConfirmOpen(true)}
               className="h-8 text-xs text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
             >
               <Trash2 className="mr-1 size-3.5" />
@@ -643,6 +654,7 @@ export default function ApplicationList({
         isOpen={editingApplication !== null}
         onClose={() => setEditingApplication(null)}
         applicationData={editingApplication}
+        currency={currency}
       />
 
       <DeleteApplicationModal
@@ -650,6 +662,42 @@ export default function ApplicationList({
         onClose={() => setDeletingApplication(null)}
         applicationId={deletingApplication?.id || ""}
       />
+
+      <Dialog
+        open={bulkDeleteConfirmOpen}
+        onOpenChange={setBulkDeleteConfirmOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Delete {selectedIds.size} selected application
+              {selectedIds.size === 1 ? "" : "s"}?
+            </DialogTitle>
+            <DialogDescription>
+              This action cannot be undone and will permanently delete the
+              selected applications and any attached resumes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBulkPending}
+              onClick={() => setBulkDeleteConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isBulkPending}
+              onClick={handleConfirmBulkDelete}
+            >
+              {isBulkPending ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

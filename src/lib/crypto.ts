@@ -36,8 +36,11 @@ export function decryptSecret(ciphertext: string): string | null {
     const iv = Buffer.from(ivB64, "base64");
     const tag = Buffer.from(tagB64, "base64");
     const data = Buffer.from(dataB64, "base64");
+    if (iv.length !== 12 || tag.length !== 16) return null;
     const key = getEncryptionKey();
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, {
+      authTagLength: 16,
+    });
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
     return decrypted.toString("utf8");

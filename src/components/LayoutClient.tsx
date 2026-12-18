@@ -22,11 +22,10 @@ export default function LayoutClient({ children }: LayoutClientProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
 
-  const shouldShowSidebar = Boolean(
-    session && !NO_SIDEBAR_PAGES.includes(pathname),
-  );
+  const isAuthPage = NO_SIDEBAR_PAGES.includes(pathname);
+  const shouldShowSidebar = Boolean(session && !isAuthPage);
 
-  if (pathname === "/" && !session) {
+  if ((pathname === "/" && !session) || isAuthPage) {
     return <>{children}</>;
   }
 

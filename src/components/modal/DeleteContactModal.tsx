@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -27,6 +28,9 @@ export default function DeleteContactModal({
           <DialogTitle>
             Are you sure you want to delete this contact?
           </DialogTitle>
+          <DialogDescription>
+            This action cannot be undone and permanently removes this contact.
+          </DialogDescription>
         </DialogHeader>
         <div className="flex justify-end gap-4">
           <Button

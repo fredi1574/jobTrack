@@ -3,19 +3,26 @@ import { z } from "zod";
 
 export const applicationStatusSchema = z.enum(POSSIBLE_APPLICATION_STATUSES);
 
+const MAX_PG_INT4 = 2_147_483_647;
+
 const optionalPositiveInt = z
   .string()
   .trim()
   .optional()
   .transform((val) => {
     if (!val) return null;
-    const cleaned = val.replace(/[,₪$\s]/g, "");
+    const cleaned = val.replace(/[,₪$€£\s]/g, "");
     if (!/^\d+$/.test(cleaned)) return Number.NaN;
     return parseInt(cleaned, 10);
   })
-  .refine((val) => val === null || (Number.isInteger(val) && val > 0), {
-    message: "Salary must be a positive whole number.",
-  });
+  .refine(
+    (val) =>
+      val === null ||
+      (Number.isInteger(val) && val > 0 && val <= MAX_PG_INT4),
+    {
+      message: "Salary must be a positive whole number.",
+    },
+  );
 
 const dateOnlySchema = z
   .string()

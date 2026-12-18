@@ -17,16 +17,17 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
     "This email is already registered with another sign-in method. Try signing in with your email and password.",
   OAuthSignin: "Could not start Google sign-in. Please try again.",
   OAuthCallback: "Google sign-in was interrupted. Please try again.",
+  OAuthCreateAccount:
+    "Could not create your account with Google. Please try again or register with email.",
+  Callback: "Sign-in callback failed. Please try again.",
   AccessDenied: "Access denied. You do not have permission to sign in.",
   SessionRequired: "Please sign in to access that page.",
+  Default: "Unable to sign in right now. Please try again.",
 };
 
 function getFriendlyAuthError(code?: string | null): string {
   if (!code) return "";
-  return (
-    AUTH_ERROR_MESSAGES[code] ||
-    "Invalid email or password. Please check your credentials and try again."
-  );
+  return AUTH_ERROR_MESSAGES[code] || AUTH_ERROR_MESSAGES.Default;
 }
 
 interface LoginFormProps {

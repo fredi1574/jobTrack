@@ -147,4 +147,73 @@ describe("agent job filters", () => {
       exceedsSeniorityYearsRequirement("At least 2 years of hands-on experience", ["junior"]),
     ).toBe(false);
   });
+
+  it("does not misclassify US Illinois (IL) or Central US as Israel and keeps noise/word-boundary/hybrid filters active", () => {
+    const edgeJobs = [
+      {
+        company: "US Corp",
+        position: "Software Engineer",
+        location: "Remote - Chicago, IL, USA",
+        url: "https://uscorp.com/il",
+        jobSource: "Greenhouse",
+        description: "US remote role in Illinois",
+        isIsraeliCompany: false,
+      },
+      {
+        company: "Midwest Inc",
+        position: "DevOps Engineer",
+        location: "Central US",
+        url: "https://midwest.com/central",
+        jobSource: "Greenhouse",
+        description: "Data center operations",
+        isIsraeliCompany: false,
+      },
+      {
+        company: "Wix",
+        position: "Software Sales Engineer",
+        location: "Tel Aviv, Israel",
+        url: "https://wix.com/sales",
+        jobSource: "Greenhouse",
+        description: "Pre-sales software role",
+        isIsraeliCompany: true,
+      },
+      {
+        company: "AlgoCo",
+        position: "Algorithm Researcher",
+        location: "Tel Aviv, Israel",
+        url: "https://algoco.com/1",
+        jobSource: "Greenhouse",
+        description: "Math & algorithms",
+        isIsraeliCompany: true,
+      },
+      {
+        company: "HybridCo",
+        position: "Go Engineer",
+        location: "Tel Aviv, Israel (Hybrid)",
+        url: "https://hybridco.com/go",
+        jobSource: "Greenhouse",
+        description: "Hybrid 2 days in office",
+        isIsraeliCompany: true,
+      },
+    ];
+
+    const filtered = filterJobsForUser(edgeJobs, {
+      ...DEFAULT_RESUME_PREFERENCES,
+      targetRoles: ["software", "go", "devops"],
+      excludeRoles: ["php"],
+      workModes: ["onsite"],
+    });
+
+    // Chicago IL rejected, Central US rejected, Software Sales rejected despite targetRoles/excludeRoles,
+    // "Algorithm" does not match word-bounded "go", and Hybrid-only rejected when workModes is ["onsite"]
+    expect(filtered).toEqual([]);
+
+    // When hybrid is allowed, Go Engineer passes while Algorithm still fails word-boundary match
+    const withHybrid = filterJobsForUser(edgeJobs, {
+      ...DEFAULT_RESUME_PREFERENCES,
+      targetRoles: ["go"],
+      workModes: ["hybrid"],
+    });
+    expect(withHybrid.map((j) => j.url)).toEqual(["https://hybridco.com/go"]);
+  });
 });

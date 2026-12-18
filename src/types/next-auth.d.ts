@@ -15,6 +15,7 @@ declare module "next-auth/jwt" {
     id?: string;
     accessToken?: string | null;
     refreshToken?: string;
+    scope?: string;
     /** Token expiration timestamp in milliseconds since Unix epoch */
     accessTokenExpires?: number | null;
     error?: "RefreshAccessTokenError";

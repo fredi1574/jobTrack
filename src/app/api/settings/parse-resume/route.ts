@@ -189,13 +189,15 @@ Return ONLY valid JSON.`;
     );
 
     if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      return NextResponse.json(
-        {
-          error: `Gemini API failed (${geminiRes.status}): ${errText.slice(0, 200)}`,
-        },
-        { status: 502 },
-      );
+      const errText = await geminiRes.text().catch(() => "");
+      console.error("Gemini parse-resume error:", geminiRes.status, errText);
+      const userMessage =
+        geminiRes.status === 400 || geminiRes.status === 401 || geminiRes.status === 403
+          ? "Gemini API rejected your API key. Please verify your key in Settings."
+          : geminiRes.status === 429
+            ? "Gemini API rate limit reached. Please wait a minute and try again."
+            : "Gemini could not process that PDF right now. Please try again shortly.";
+      return NextResponse.json({ error: userMessage }, { status: 502 });
     }
 
     const json = await geminiRes.json();
@@ -208,13 +210,29 @@ Return ONLY valid JSON.`;
       .replace(/^```(?:json)?\s*/i, "")
       .replace(/\s*```$/i, "")
       .trim();
-    const parsedResume = JSON.parse(cleaned);
 
-    if (
-      !parsedResume ||
-      typeof parsedResume !== "object" ||
-      !parsedResume.contact?.fullName
-    ) {
+    let parsedResume: unknown;
+    try {
+      parsedResume = JSON.parse(cleaned);
+    } catch {
+      return NextResponse.json(
+        {
+          error:
+            "Gemini returned an unreadable response for this PDF. Try another PDF or paste JSON directly.",
+        },
+        { status: 422 },
+      );
+    }
+
+    const contactFullName =
+      parsedResume &&
+      typeof parsedResume === "object" &&
+      !Array.isArray(parsedResume)
+        ? (parsedResume as { contact?: { fullName?: unknown } }).contact
+            ?.fullName
+        : null;
+
+    if (typeof contactFullName !== "string" || !contactFullName.trim()) {
       return NextResponse.json(
         {
           error:
@@ -240,12 +258,7 @@ Return ONLY valid JSON.`;
   } catch (err) {
     console.error("PDF resume parse error:", err);
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? `Failed to parse resume PDF: ${err.message}`
-            : "Failed to parse resume PDF.",
-      },
+      { error: "Failed to parse resume PDF. Please try again." },
       { status: 500 },
     );
   }

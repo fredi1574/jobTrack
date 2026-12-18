@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Loader2, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { DeveloperApiSection } from "./DeveloperApiSection";
@@ -50,6 +50,22 @@ export default function SettingsClient({
       ? JSON.stringify(initialSettings.masterResume, null, 2)
       : "",
   );
+  const [hasSavedMasterResume, setHasSavedMasterResume] = useState(
+    Boolean(initialSettings.masterResume),
+  );
+
+  useEffect(() => {
+    setPreferences(initialSettings.resumePreferences);
+    setSavedChatId(initialSettings.telegramChatId);
+    setHasGeminiApiKey(initialSettings.hasGeminiApiKey);
+    setGeminiApiKeyMasked(initialSettings.geminiApiKeyMasked);
+    setMasterResumeText(
+      initialSettings.masterResume
+        ? JSON.stringify(initialSettings.masterResume, null, 2)
+        : "",
+    );
+    setHasSavedMasterResume(Boolean(initialSettings.masterResume));
+  }, [initialSettings]);
   const [isRunningSearch, setIsRunningSearch] = useState(false);
   const [searchTriggeredAt, setSearchTriggeredAt] = useState<string | null>(
     null,
@@ -87,7 +103,7 @@ export default function SettingsClient({
   const isGeminiReady = Boolean(
     hasGeminiApiKey || initialSettings.isOwnerFallbackEligible,
   );
-  const isResumeReady = Boolean(masterResumeText.trim());
+  const isResumeReady = hasSavedMasterResume;
   const meta = SECTION_META[activeSection];
 
   return (
@@ -202,7 +218,6 @@ export default function SettingsClient({
         {activeSection === "search" && (
           <SearchCriteriaSection
             preferences={preferences}
-            savedChatId={savedChatId}
             initialMinFitScore={initialSettings.agentMinFitScore}
             initialCurrency={initialSettings.currency}
             agentRuns={initialSettings.agentRuns}
@@ -214,8 +229,10 @@ export default function SettingsClient({
           <ResumeTailoringSection
             preferences={preferences}
             masterResumeText={masterResumeText}
+            hasSavedMasterResume={hasSavedMasterResume}
             isGeminiReady={isGeminiReady}
             onMasterResumeChange={setMasterResumeText}
+            onSavedMasterResumeChange={setHasSavedMasterResume}
             onPreferencesUpdated={setPreferences}
           />
         )}

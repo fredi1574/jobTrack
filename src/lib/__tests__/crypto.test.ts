@@ -35,6 +35,21 @@ describe("crypto helpers", () => {
     expect(decryptSecret("not-valid-format")).toBeNull();
   });
 
+  it("rejects truncated auth tags and non-12-byte IVs", () => {
+    const ciphertext = encryptSecret("my-secret");
+    const [ivB64, tagB64, dataB64] = ciphertext.split(":");
+
+    const shortTagB64 = Buffer.from(tagB64, "base64")
+      .subarray(0, 8)
+      .toString("base64");
+    expect(decryptSecret(`${ivB64}:${shortTagB64}:${dataB64}`)).toBeNull();
+
+    const shortIvB64 = Buffer.from(ivB64, "base64")
+      .subarray(0, 8)
+      .toString("base64");
+    expect(decryptSecret(`${shortIvB64}:${tagB64}:${dataB64}`)).toBeNull();
+  });
+
   it("masks API keys safely", () => {
     expect(maskApiKey("short")).toBe("••••••••");
     expect(maskApiKey("AIzaSy1234567890ABCD")).toBe("AIza••••••••ABCD");

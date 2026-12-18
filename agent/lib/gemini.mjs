@@ -39,6 +39,7 @@ export async function callGemini(body, { apiKey, model }) {
           await new Promise((r) => setTimeout(r, delay));
           continue;
         }
+        err.retryable = false;
         throw err;
       }
       const json = await res.json();
@@ -46,10 +47,7 @@ export async function callGemini(body, { apiKey, model }) {
       return parts.map((p) => p.text || "").join("\n").trim();
     } catch (err) {
       lastError = err;
-      if (
-        attempt < maxRetries &&
-        !String(err?.message || "").startsWith("Gemini API error (4")
-      ) {
+      if (attempt < maxRetries && err?.retryable !== false) {
         const delay = 3_000 * 2 ** attempt;
         console.warn(
           `[JobTrack Agent] Gemini request failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delay / 1000)}s (${attempt + 1}/${maxRetries})...`,
@@ -279,7 +277,11 @@ Return a JSON array of objects with:
     geminiConfig,
   );
 
-  const parsed = JSON.parse(raw);
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const parsed = JSON.parse(cleaned);
   if (!Array.isArray(parsed)) return [];
 
   return parsed
@@ -291,7 +293,7 @@ Return a JSON array of objects with:
     )
     .map((item) => ({
       ...batch[item.index],
-      fitScore: Number(item.fitScore),
+      fitScore: Math.max(0, Math.min(100, Math.round(Number(item.fitScore)))),
       track:
         forcedTrack ||
         (["devops", "fullstack", "backend", "frontend"].includes(item.track)
@@ -337,6 +339,7 @@ export async function scoreAndTailorCandidates(
   }
 
   const allScored = [];
+  const batchErrors = [];
   for (let offset = 0; offset < candidates.length; offset += SCORE_BATCH_SIZE) {
     const batch = candidates.slice(offset, offset + SCORE_BATCH_SIZE);
     try {
@@ -349,11 +352,16 @@ export async function scoreAndTailorCandidates(
       );
       allScored.push(...scoredBatch);
     } catch (err) {
+      batchErrors.push(err);
       console.warn(
         `[JobTrack Agent] Gemini scoring batch ${offset / SCORE_BATCH_SIZE + 1} failed:`,
         err instanceof Error ? err.message : String(err),
       );
     }
+  }
+
+  if (allScored.length === 0 && batchErrors.length > 0) {
+    throw batchErrors[batchErrors.length - 1];
   }
 
   const matches = allScored

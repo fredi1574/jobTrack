@@ -86,14 +86,24 @@ export async function checkRateLimit(
       });
 
       if (res.ok) {
-        const data = (await res.json()) as Array<{ result?: number }>;
-        const count = Number(data?.[0]?.result ?? 1);
-        const allowed = count <= options.limit;
-        return {
-          allowed,
-          remaining: Math.max(0, options.limit - count),
-          retryAfterSeconds: allowed ? 0 : windowSec,
-        };
+        const data = (await res.json()) as Array<{
+          result?: number;
+          error?: string;
+        }>;
+        const rawCount = data?.[0]?.result;
+        if (typeof rawCount === "number" && Number.isFinite(rawCount)) {
+          const allowed = rawCount <= options.limit;
+          const remainingMs = (bucket + 1) * options.windowMs - Date.now();
+          const retryAfterSeconds = allowed
+            ? 0
+            : Math.max(1, Math.ceil(remainingMs / 1000));
+          return {
+            allowed,
+            remaining: Math.max(0, options.limit - rawCount),
+            retryAfterSeconds,
+          };
+        }
+        console.warn("Upstash rate limit unexpected pipeline result:", data);
       }
     } catch (err) {
       console.warn("Upstash rate limit fallback to memory:", err);

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -74,6 +75,9 @@ export default function AddContactModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add a new contact</DialogTitle>
+          <DialogDescription>
+            Save recruiter, hiring manager, or referral details and optionally link them to an application.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

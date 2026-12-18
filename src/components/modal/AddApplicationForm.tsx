@@ -1,5 +1,6 @@
 "use client";
 import { createApplication } from "@/app/actions/application";
+import { CURRENCY_META, type CurrencyCode } from "@/lib/currency";
 import { ActionResult } from "@/types/actions";
 import { Application } from "@prisma/client";
 import {
@@ -21,7 +22,7 @@ import {
   MessagesSquare,
   Sparkles,
 } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import FormField from "../ui/FormField";
@@ -42,10 +43,25 @@ interface ApplicationFormData {
   position: string;
   location: string;
   url: string;
+  appliedAt: string;
   jobSource: string;
   salary: string;
   notes: string;
   interviewDate: string;
+}
+
+function getTodayLocalDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function localDateTimeToUtcIso(value: string): string {
+  if (!value.trim()) return "";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
 }
 
 const initialFormData: ApplicationFormData = {
@@ -53,6 +69,7 @@ const initialFormData: ApplicationFormData = {
   position: "",
   location: "",
   url: "",
+  appliedAt: "",
   jobSource: "",
   salary: "",
   notes: "",
@@ -66,24 +83,34 @@ const initialState: ActionResult = {
 interface AddApplicationFormProps {
   onSuccess?: () => void;
   initialData?: Partial<Application> | null;
+  currency?: CurrencyCode;
 }
 
 export default function AddApplicationForm({
   onSuccess,
   initialData,
+  currency = "ILS",
 }: AddApplicationFormProps) {
-  const [state, formAction] = useActionState(createApplication, initialState);
+  const [state, formAction, isPending] = useActionState(
+    createApplication,
+    initialState,
+  );
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
+
   const [formData, setFormData] = useState<ApplicationFormData>(() => ({
     company: initialData?.company || initialFormData.company,
     position: initialData?.position || initialFormData.position,
     location: initialData?.location || initialFormData.location,
     url: initialData?.url || initialFormData.url,
+    appliedAt: getTodayLocalDate(),
     jobSource: initialData?.jobSource || initialFormData.jobSource,
     salary: initialData?.salary?.toString() || initialFormData.salary,
     notes: initialData?.notes || initialFormData.notes,
     interviewDate: "",
   }));
   const [selectedStatus, setSelectedStatus] = useState<string>("Applied");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [quickUrl, setQuickUrl] = useState("");
   const [isExtracting, setIsExtracting] = useState(false);
 
@@ -133,11 +160,11 @@ export default function AddApplicationForm({
       toast.success("Application added successfully!", {
         icon: <span>➕</span>,
       });
-      onSuccess?.();
+      onSuccessRef.current?.();
     } else if (state.error && !state.fieldErrors) {
       toast.error(state.error);
     }
-  }, [state, onSuccess]);
+  }, [state]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -146,9 +173,35 @@ export default function AddApplicationForm({
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const payload = new FormData();
+    payload.set("company", formData.company);
+    payload.set("position", formData.position);
+    payload.set("location", formData.location);
+    payload.set("url", formData.url);
+    payload.set("appliedAt", formData.appliedAt);
+    payload.set("jobSource", formData.jobSource);
+    payload.set("salary", formData.salary);
+    payload.set("status", selectedStatus);
+    payload.set("notes", formData.notes);
+    payload.set(
+      "interviewDate",
+      selectedStatus === "Interview"
+        ? localDateTimeToUtcIso(formData.interviewDate)
+        : "",
+    );
+    if (resumeFile) {
+      payload.set("resumeFile", resumeFile);
+    }
+    startTransition(() => {
+      formAction(payload);
+    });
+  };
+
   return (
     <form
-      action={formAction}
+      onSubmit={handleSubmit}
       className="mx-auto w-full space-y-6 pt-4 md:max-w-3xl lg:max-w-4xl"
     >
       {state.error && !state.fieldErrors && (
@@ -300,7 +353,8 @@ export default function AddApplicationForm({
             id="appliedAt"
             name="appliedAt"
             required
-            defaultValue={new Date().toISOString().split("T")[0]}
+            value={formData.appliedAt}
+            onChange={handleChange}
             className="w-full border-gray-300 focus:border-sky-500 focus:ring-sky-500 sm:w-fit dark:border-gray-700"
           />
         </FormField>
@@ -326,8 +380,12 @@ export default function AddApplicationForm({
         <FormField
           id="salary"
           name="salary"
-          label="Salary (NIS)"
-          icon={<span className="text-gray-500 dark:text-gray-400">₪</span>}
+          label={`Salary (${currency})`}
+          icon={
+            <span className="text-gray-500 dark:text-gray-400">
+              {CURRENCY_META[currency].symbol}
+            </span>
+          }
           errorMessage={state.fieldErrors?.salary?.join(", ")}
         >
           <Input
@@ -349,6 +407,7 @@ export default function AddApplicationForm({
         label="Resume"
         accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         maxSizeMB={5}
+        onFileChange={setResumeFile}
       />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -421,7 +480,6 @@ export default function AddApplicationForm({
             <Input
               type="datetime-local"
               id="interviewDate"
-              name="interviewDate"
               value={formData.interviewDate}
               onChange={(e) =>
                 setFormData((prev) => ({
@@ -462,6 +520,7 @@ export default function AddApplicationForm({
           text="Add Application"
           pendingText="Adding..."
           icon={<CirclePlus className="h-4 w-4" />}
+          isPending={isPending}
         />
       </div>
     </form>

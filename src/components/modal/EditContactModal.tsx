@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -57,6 +58,9 @@ export default function EditContactModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Edit contact</DialogTitle>
+          <DialogDescription>
+            Update details or linked application for this contact.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

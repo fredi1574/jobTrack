@@ -17,6 +17,8 @@ const ALLOWED_SORT_FIELDS = new Set([
   "lastStatusChangeDate",
 ]);
 
+const NULLABLE_SORT_FIELDS = new Set(["salary", "lastStatusChangeDate"]);
+
 export async function GET(request: NextRequest) {
   const startedAt = performance.now();
   const session = await getServerAuthSession();
@@ -98,19 +100,19 @@ export async function GET(request: NextRequest) {
           lastRemindedAt: true,
           pinned: true,
         },
-        orderBy: [{ pinned: "desc" }, { [sortField]: sortDir }],
+        orderBy: [
+          { pinned: "desc" },
+          NULLABLE_SORT_FIELDS.has(sortField)
+            ? { [sortField]: { sort: sortDir, nulls: "last" } }
+            : { [sortField]: sortDir },
+        ],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
     ]);
 
-    const lightItems = items.map((item) => ({
-      ...item,
-      notes: item.notes ? item.notes.slice(0, 180) : null,
-    }));
-
     return NextResponse.json({
-      items: lightItems,
+      items,
       pagination: {
         page,
         pageSize,

@@ -23,6 +23,19 @@ export async function uploadPdfToVercelBlob(pdfPath, blobToken) {
   }
 }
 
+export async function deletePdfFromVercelBlob(resumeUrl, blobToken) {
+  if (!resumeUrl || !blobToken) return;
+  try {
+    const { del } = await import("@vercel/blob");
+    await del(resumeUrl, { token: blobToken });
+  } catch (err) {
+    console.warn(
+      "Vercel Blob cleanup skipped/failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+}
+
 export function generateTailoredPdf(
   job,
   resumePreferences,
@@ -31,7 +44,12 @@ export function generateTailoredPdf(
 ) {
   const dateStamp = new Date().toISOString().slice(0, 10);
   const safePrefix = filePrefix ? `${slugify(filePrefix)}_` : "";
-  const fileName = `${dateStamp}_${safePrefix}${slugify(job.company)}_${slugify(job.position)}.pdf`;
+  const titleHash = crypto
+    .createHash("sha256")
+    .update(`${job.url || ""}|${job.company || ""}|${job.position || ""}`)
+    .digest("hex")
+    .slice(0, 8);
+  const fileName = `${dateStamp}_${safePrefix}${slugify(job.company)}_${slugify(job.position)}_${titleHash}.pdf`;
   const outPath = path.resolve(process.cwd(), "agent/resumes", fileName);
 
   const cmdArgs = [
@@ -90,7 +108,7 @@ export async function logApplicationToJobTrack(
   const notesLines = [
     `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
     job.whyFit,
-    `Tailored Resume: ${resumeFileName}`,
+    resumeFileName ? `Tailored Resume: ${resumeFileName}` : "",
   ].filter(Boolean);
 
   return fetchJobTrackJson(`${baseUrl}/api/v1/applications`, {
@@ -217,7 +235,7 @@ export async function dispatchRunnerJob(
   const notesLines = [
     `[Agent Match Score: ${job.fitScore}/100 | Track: ${job.track.toUpperCase()}]`,
     job.whyFit,
-    `Tailored Resume: ${resumeFileName}`,
+    resumeFileName ? `Tailored Resume: ${resumeFileName}` : "",
   ].filter(Boolean);
 
   return fetchJobTrackJson(`${baseUrl}/api/v1/runner/dispatch-job`, {

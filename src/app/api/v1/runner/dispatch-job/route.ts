@@ -5,6 +5,7 @@ import {
 } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { authenticateRunnerRequest } from "@/lib/runner-auth";
+import { recordStatusTransition } from "@/lib/status-history";
 import { ensureUrlProtocol } from "@/lib/utils";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
@@ -53,77 +54,86 @@ export async function POST(request: NextRequest) {
     ? ensureUrlProtocol(data.resumeUrl)
     : null;
 
-  // Duplicate check for this user
-  const existing = await prisma.application.findFirst({
-    where: {
-      UserId: data.userId,
-      OR: [
-        ...(sanitizedUrl ? [{ url: sanitizedUrl }] : []),
-        {
-          company: { equals: data.company, mode: "insensitive" },
-          position: { equals: data.position, mode: "insensitive" },
-        },
-      ],
-    },
-    select: { id: true },
-  });
-
-  if (existing) {
-    return NextResponse.json({
-      created: false,
-      duplicate: true,
-      applicationId: existing.id,
+  try {
+    // Duplicate check for this user
+    const existing = await prisma.application.findFirst({
+      where: {
+        UserId: data.userId,
+        OR: [
+          ...(sanitizedUrl ? [{ url: sanitizedUrl }] : []),
+          {
+            company: { equals: data.company, mode: "insensitive" },
+            position: { equals: data.position, mode: "insensitive" },
+          },
+        ],
+      },
+      select: { id: true },
     });
-  }
 
-  const created = await prisma.application.create({
-    data: {
-      UserId: data.userId,
-      company: data.company,
-      position: data.position,
-      location: data.location,
-      status: "To Apply",
-      url: sanitizedUrl,
-      resumeUrl: sanitizedResumeUrl,
-      jobSource: data.jobSource || "AI Agent",
-      notes: data.notes || null,
-    },
-    select: { id: true },
-  });
-
-  revalidateTag(applicationsTag(data.userId));
-
-  let notificationSent = false;
-  if (data.notify) {
-    const details = [
-      `📍 ${data.location}`,
-      `🎯 Match: ${data.fitScore}/100 (${data.track.toUpperCase()})`,
-    ];
-    if (data.whyFit) {
-      details.push("", data.whyFit);
+    if (existing) {
+      return NextResponse.json({
+        created: false,
+        duplicate: true,
+        applicationId: existing.id,
+      });
     }
 
-    const notifResult = await sendPhoneNotification(
-      {
-        title: `${data.company} — ${data.position}`,
-        message: details.join("\n"),
-        inlineButtons: buildJobAlertButtons({
-          applicationId: created.id,
-          jobUrl: sanitizedUrl,
-          resumeUrl: sanitizedResumeUrl,
-        }),
+    const created = await prisma.application.create({
+      data: {
+        UserId: data.userId,
+        company: data.company,
+        position: data.position,
+        location: data.location,
+        status: "To Apply",
+        url: sanitizedUrl,
+        resumeUrl: sanitizedResumeUrl,
+        jobSource: data.jobSource || "AI Agent",
+        notes: data.notes || null,
       },
-      data.userId,
-    );
-    notificationSent = notifResult.sent;
-  }
+      select: { id: true },
+    });
 
-  return NextResponse.json(
-    {
-      created: true,
-      applicationId: created.id,
-      notificationSent,
-    },
-    { status: 201 },
-  );
+    await recordStatusTransition(created.id, null, "To Apply");
+    revalidateTag(applicationsTag(data.userId));
+
+    let notificationSent = false;
+    if (data.notify) {
+      const details = [
+        `📍 ${data.location}`,
+        `🎯 Match: ${data.fitScore}/100 (${data.track.toUpperCase()})`,
+      ];
+      if (data.whyFit) {
+        details.push("", data.whyFit);
+      }
+
+      const notifResult = await sendPhoneNotification(
+        {
+          title: `${data.company} — ${data.position}`,
+          message: details.join("\n"),
+          inlineButtons: buildJobAlertButtons({
+            applicationId: created.id,
+            jobUrl: sanitizedUrl,
+            resumeUrl: sanitizedResumeUrl,
+          }),
+        },
+        data.userId,
+      );
+      notificationSent = notifResult.sent;
+    }
+
+    return NextResponse.json(
+      {
+        created: true,
+        applicationId: created.id,
+        notificationSent,
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error("POST /api/v1/runner/dispatch-job error:", error);
+    return NextResponse.json(
+      { error: "Failed to dispatch job." },
+      { status: 500 },
+    );
+  }
 }

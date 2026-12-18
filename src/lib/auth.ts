@@ -13,6 +13,29 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { cache } from "react";
 import { prisma } from "./prisma";
+import { checkRateLimit } from "./rate-limit";
+
+function getHeaderValue(
+  headers: Record<string, unknown> | undefined,
+  name: string,
+): string | null {
+  if (!headers) return null;
+  const val = headers[name] ?? headers[name.toLowerCase()];
+  if (typeof val === "string") return val;
+  if (Array.isArray(val) && typeof val[0] === "string") return val[0];
+  return null;
+}
+
+function getRequestClientIp(req: { headers?: Record<string, unknown> } | undefined): string {
+  const forwarded = getHeaderValue(req?.headers, "x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = getHeaderValue(req?.headers, "x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
@@ -25,16 +48,27 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
         grant_type: "refresh_token",
         refresh_token: token.refreshToken ?? "",
       }),
+      signal: AbortSignal.timeout(8_000),
     });
 
     const refreshed = (await response.json()) as {
       access_token?: string;
       expires_in?: number;
       refresh_token?: string;
+      error?: string;
     };
 
     if (!response.ok) {
-      throw refreshed;
+      const permanentFailure =
+        response.status === 400 ||
+        response.status === 401 ||
+        refreshed.error === "invalid_grant";
+      console.error("Error refreshing access token:", refreshed);
+      return {
+        ...token,
+        ...(permanentFailure ? { refreshToken: undefined } : {}),
+        error: "RefreshAccessTokenError",
+      };
     }
 
     return {
@@ -52,8 +86,22 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
   }
 }
 
+const baseAdapter = PrismaAdapter(prisma);
+const normalizedPrismaAdapter = {
+  ...baseAdapter,
+  createUser(data: Omit<AdapterUser, "id">) {
+    return baseAdapter.createUser!({
+      ...data,
+      email: data.email.toLowerCase().trim(),
+    });
+  },
+  getUserByEmail(email: string) {
+    return baseAdapter.getUserByEmail!(email.toLowerCase().trim());
+  },
+};
+
 export const authOptions: AuthOptions = {
-  adapter: PrismaAdapter(prisma),
+  adapter: normalizedPrismaAdapter,
   session: {
     strategy: "jwt",
   },
@@ -77,12 +125,28 @@ export const authOptions: AuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials): Promise<NextAuthUser | null> {
+      async authorize(credentials, req): Promise<NextAuthUser | null> {
         if (!credentials?.email || !credentials?.password) {
           throw new Error("Please enter both email and password.");
         }
 
         const lowerCaseEmail = credentials.email.toLowerCase().trim();
+        const ip = getRequestClientIp(req);
+
+        const [ipLimit, emailLimit] = await Promise.all([
+          checkRateLimit(`login:ip:${ip}`, {
+            limit: 20,
+            windowMs: 15 * 60 * 1000,
+          }),
+          checkRateLimit(`login:email:${lowerCaseEmail}`, {
+            limit: 10,
+            windowMs: 15 * 60 * 1000,
+          }),
+        ]);
+
+        if (!ipLimit.allowed || !emailLimit.allowed) {
+          throw new Error("Too many sign-in attempts. Please try again later.");
+        }
 
         const user = await prisma.user.findUnique({
           where: { email: lowerCaseEmail },
@@ -177,9 +241,18 @@ export const authOptions: AuthOptions = {
       if (account) {
         token.accessToken = account.access_token;
         token.refreshToken = account.refresh_token;
+        token.scope = account.scope;
         token.accessTokenExpires = account.expires_at
           ? account.expires_at * 1000
           : null;
+        return token;
+      }
+
+      if (
+        token.error === "RefreshAccessTokenError" ||
+        !token.refreshToken ||
+        !token.scope?.includes("calendar")
+      ) {
         return token;
       }
 
@@ -190,11 +263,7 @@ export const authOptions: AuthOptions = {
         return token;
       }
 
-      if (token.refreshToken) {
-        return refreshAccessToken(token);
-      }
-
-      return token;
+      return refreshAccessToken(token);
     },
     async session({
       session,

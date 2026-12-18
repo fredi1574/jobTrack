@@ -25,7 +25,8 @@ export default function CompanyAvatar({
 }: CompanyAvatarProps) {
   const avatar = getCompanyAvatar(company);
   const logoUrl = getCompanyLogoUrl(company, url);
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = Boolean(logoUrl && failedUrl === logoUrl);
 
   if (!logoUrl || failed) {
     return (
@@ -56,11 +57,11 @@ export default function CompanyAvatar({
         alt={`${company} logo`}
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(logoUrl)}
         onLoad={(e) => {
           // Google's fallback generic globe favicon is 16x16; fall back to monogram
           if (e.currentTarget.naturalWidth <= 16) {
-            setFailed(true);
+            setFailedUrl(logoUrl);
           }
         }}
         className="size-full object-contain"

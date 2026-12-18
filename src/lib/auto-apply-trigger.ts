@@ -7,11 +7,16 @@ export interface AutoApplyTriggerResult {
   error?: string;
 }
 
-export function isAutoApplyConfigured(): boolean {
-  return Boolean(
-    process.env.GITHUB_ACTIONS_TOKEN?.trim() &&
-      process.env.GITHUB_REPOSITORY?.trim(),
+function getGitHubRepo(): string | undefined {
+  return (
+    process.env.GITHUB_REPO?.trim() ||
+    process.env.GITHUB_REPOSITORY?.trim() ||
+    undefined
   );
+}
+
+export function isAutoApplyConfigured(): boolean {
+  return Boolean(process.env.GITHUB_ACTIONS_TOKEN?.trim() && getGitHubRepo());
 }
 
 export async function triggerAutoApplyWorkflow(params: {
@@ -20,7 +25,7 @@ export async function triggerAutoApplyWorkflow(params: {
   dryRun?: boolean;
 }): Promise<AutoApplyTriggerResult> {
   const token = process.env.GITHUB_ACTIONS_TOKEN?.trim();
-  const repo = process.env.GITHUB_REPOSITORY?.trim();
+  const repo = getGitHubRepo();
   const workflowFile =
     process.env.GITHUB_AUTO_APPLY_WORKFLOW_FILE?.trim() || "auto-apply.yml";
   const ref = process.env.GITHUB_WORKFLOW_REF?.trim() || "main";
@@ -30,7 +35,7 @@ export async function triggerAutoApplyWorkflow(params: {
       ok: false,
       status: 503,
       error:
-        "Auto-Apply runner is not configured (missing GITHUB_ACTIONS_TOKEN or GITHUB_REPOSITORY).",
+        "Auto-Apply runner is not configured (missing GITHUB_ACTIONS_TOKEN or GITHUB_REPO).",
     };
   }
 
@@ -53,6 +58,7 @@ export async function triggerAutoApplyWorkflow(params: {
             dry_run: String(Boolean(params.dryRun)),
           },
         }),
+        signal: AbortSignal.timeout(10_000),
       },
     );
 
