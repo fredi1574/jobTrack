@@ -44,6 +44,8 @@ describe("auto-apply-trigger", () => {
   it("falls back to GITHUB_REPOSITORY when GITHUB_REPO is unset", async () => {
     process.env.GITHUB_ACTIONS_TOKEN = "ghp_test_token";
     delete process.env.GITHUB_REPO;
+    delete process.env.GITHUB_WORKFLOW_REF;
+    delete process.env.GITHUB_AUTO_APPLY_WORKFLOW_FILE;
     process.env.GITHUB_REPOSITORY = "octo/jobTrack";
 
     expect(isAutoApplyConfigured()).toBe(true);
