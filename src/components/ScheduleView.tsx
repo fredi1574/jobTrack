@@ -6,6 +6,7 @@ import type { Application as PrismaApplication } from "@prisma/client";
 import { formatDuration, intervalToDuration, isToday } from "date-fns";
 import {
   Calendar as CalendarIcon,
+  CalendarCheck2,
   Clock,
   ClockAlert,
   MapPin,
@@ -179,9 +180,15 @@ export default function ScheduleView({
         Updates
       </h2>
       {mergedApplications.length === 0 ? (
-        <p className="text-muted-foreground py-4 text-center text-sm">
-          No updates to show.
-        </p>
+        <div className="bg-muted/35 border-border/70 mt-1 flex flex-col items-center rounded-xl border border-dashed px-4 py-7 text-center">
+          <div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-full">
+            <CalendarCheck2 className="size-5" />
+          </div>
+          <p className="mt-3 text-sm font-semibold">All caught up</p>
+          <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+            No upcoming interviews or overdue follow-ups right now.
+          </p>
+        </div>
       ) : (
         <ul className="space-y-2.5 pb-2">
           {mergedApplications.map((application) => {

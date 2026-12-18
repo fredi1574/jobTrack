@@ -267,18 +267,30 @@ export default function Contacts({
       )}
 
       {contacts.length === 0 ? (
-        <div className="bg-card border-border/80 mt-6 rounded-xl border border-dashed p-8 text-center sm:p-12">
-          <UserPlus className="text-muted-foreground mx-auto h-11 w-11" />
-          <h2 className="mt-3 text-lg font-semibold">No contacts yet</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
+        <div className="bg-card border-border/80 surface-elevated mt-6 rounded-xl border border-dashed p-8 text-center sm:p-12">
+          <div className="bg-primary/10 text-primary mx-auto flex size-12 items-center justify-center rounded-2xl">
+            <UserPlus className="size-6" />
+          </div>
+          <h2 className="mt-4 text-lg font-semibold">No contacts yet</h2>
+          <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
             Save recruiters, hiring managers, and referrals to keep your network
-            organized.
+            organized alongside your applications.
           </p>
+          <Button
+            size="sm"
+            className="mt-5"
+            onClick={() => setIsAddModalOpen(true)}
+          >
+            <UserPlus className="size-4" />
+            Add your first contact
+          </Button>
         </div>
       ) : filteredContacts.length === 0 ? (
-        <div className="bg-card border-border/80 mt-4 rounded-xl border border-dashed p-8 text-center sm:p-12">
-          <SearchX className="text-muted-foreground mx-auto h-11 w-11" />
-          <h2 className="mt-3 text-lg font-semibold">No matching contacts</h2>
+        <div className="bg-card border-border/80 surface-elevated mt-4 rounded-xl border border-dashed p-8 text-center sm:p-12">
+          <div className="bg-muted text-muted-foreground mx-auto flex size-12 items-center justify-center rounded-2xl">
+            <SearchX className="size-6" />
+          </div>
+          <h2 className="mt-4 text-lg font-semibold">No matching contacts</h2>
           <p className="text-muted-foreground mt-1 text-sm">
             Try a different search term or clear the company filter.
           </p>

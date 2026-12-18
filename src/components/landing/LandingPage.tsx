@@ -5,7 +5,6 @@ import {
   Bot,
   Calendar,
   CalendarCheck,
-  Columns3,
   FileText,
   ListChecks,
   PieChart,
@@ -19,50 +18,13 @@ import { ElementType } from "react";
 import AnimatedButtons from "./AnimatedButtons";
 import AnimatedGradient from "./AnimatedGradient";
 import AnimatedHeader from "./AnimatedHeader";
-
-const PREVIEW_ROWS = [
-  {
-    company: "Stripe",
-    role: "Senior Frontend Engineer",
-    location: "Remote",
-    date: "10/12/2026",
-    status: "Offer",
-    badge:
-      "bg-emerald-500/15 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
-  },
-  {
-    company: "Linear",
-    role: "Product Engineer",
-    location: "Tel-Aviv / Hybrid",
-    date: "08/12/2026",
-    status: "Interview",
-    badge:
-      "bg-purple-500/15 text-purple-700 ring-purple-500/25 dark:text-purple-300",
-  },
-  {
-    company: "Vercel",
-    role: "Full-Stack Developer",
-    location: "Remote",
-    date: "04/12/2026",
-    status: "Assessment",
-    badge:
-      "bg-amber-500/15 text-amber-700 ring-amber-500/25 dark:text-amber-300",
-  },
-  {
-    company: "Figma",
-    role: "Design Systems Engineer",
-    location: "London",
-    date: "01/12/2026",
-    status: "Applied",
-    badge: "bg-sky-500/15 text-sky-700 ring-sky-500/25 dark:text-sky-300",
-  },
-];
+import LandingPreviewMockup from "./LandingPreviewMockup";
 
 export default function LandingPage() {
   const year = new Date().getFullYear();
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-indigo-50/70 to-blue-100/70 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/60">
+    <div className="bg-background relative flex min-h-screen flex-col overflow-hidden">
       <AnimatedGradient />
 
       {/* Sticky Top Navbar */}
@@ -91,71 +53,7 @@ export default function LandingPage() {
         </div>
 
         {/* Product Dashboard Preview Mockup */}
-        <div className="border-border/80 bg-card/90 mt-10 w-full max-w-4xl overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl sm:mt-14">
-          <div className="bg-muted/60 border-border/70 flex items-center justify-between gap-2 border-b px-3.5 py-2.5 sm:px-4">
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-rose-400" />
-              <span className="size-2.5 rounded-full bg-amber-400" />
-              <span className="size-2.5 rounded-full bg-emerald-400" />
-            </div>
-            <span className="text-muted-foreground truncate text-xs font-medium">
-              JobTrack — Applications Pipeline
-            </span>
-            <span className="text-muted-foreground hidden shrink-0 items-center gap-1 text-[11px] sm:inline-flex">
-              <Columns3 className="size-3" /> Table &amp; Board
-            </span>
-          </div>
-
-          <div className="p-3.5 sm:p-6">
-            {/* Mini KPI row */}
-            <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:mb-4 sm:grid-cols-4 sm:gap-3">
-              {[
-                { label: "Total", value: "24" },
-                { label: "In Progress", value: "11" },
-                { label: "Interviews", value: "5" },
-                { label: "Offers", value: "2" },
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="bg-background/80 border-border/70 rounded-lg border px-3 py-2 sm:py-2.5"
-                >
-                  <p className="text-muted-foreground text-[11px] font-medium">
-                    {kpi.label}
-                  </p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums">
-                    {kpi.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Mini table rows */}
-            <div className="border-border/70 divide-border/60 divide-y overflow-hidden rounded-lg border">
-              {PREVIEW_ROWS.map((row) => (
-                <div
-                  key={row.company}
-                  className="bg-card grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[1.1fr_1.5fr_1fr_90px_auto] sm:gap-3 sm:px-3.5"
-                >
-                  <span className="truncate font-semibold">{row.company}</span>
-                  <span className="text-muted-foreground truncate">
-                    {row.role}
-                  </span>
-                  <span className="text-muted-foreground hidden truncate sm:block">
-                    {row.location}
-                  </span>
-                  <span className="text-muted-foreground hidden tabular-nums sm:block">
-                    {row.date}
-                  </span>
-                  <span
-                    className={`inline-flex shrink-0 justify-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset sm:px-2.5 ${row.badge}`}
-                  >
-                    {row.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <LandingPreviewMockup />
 
         {/* AI Discovery → Tailor PDF → 1-Tap Telegram Showcase */}
         <section className="mt-14 w-full sm:mt-20">
@@ -368,7 +266,7 @@ function FeatureCard({
   description: string;
 }) {
   return (
-    <div className="bg-card/80 border-border/70 flex flex-col items-center rounded-xl border p-6 text-center shadow-xs backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <div className="bg-card/85 border-border/70 surface-elevated flex flex-col items-center rounded-xl border p-6 text-center backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <div className="bg-primary/10 text-primary flex size-11 items-center justify-center rounded-xl">
         <Icon className="h-5 w-5" />
       </div>

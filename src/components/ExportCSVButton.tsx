@@ -37,29 +37,31 @@ function buildCsvContent(rows: CsvRow[]): string {
   return `\uFEFF${[headerLine, ...dataLines].join("\r\n")}`;
 }
 
+export function downloadApplicationsCsv(data: CsvRow[]): void {
+  if (data.length === 0) {
+    toast.info("No applications to export.");
+    return;
+  }
+
+  const csv = buildCsvContent(data);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const filename = `job-applications-${formatDate(new Date(), "yyyy-MM-dd")}.csv`;
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export default function ExportCSVButton({
   data,
   className,
 }: ExportCSVButtonProps) {
-  const handleExport = () => {
-    if (data.length === 0) {
-      toast.info("No applications to export.");
-      return;
-    }
-
-    const csv = buildCsvContent(data);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const filename = `job-applications-${formatDate(new Date(), "yyyy-MM-dd")}.csv`;
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
+  const handleExport = () => downloadApplicationsCsv(data);
 
   return (
     <Button

@@ -19,6 +19,7 @@ import {
   STATUS_ICONS,
 } from "@/lib/constants";
 import { formatSalary, type CurrencyCode } from "@/lib/currency";
+import { isApplicationStale } from "@/lib/stale-applications";
 import { cn } from "@/lib/utils";
 import { ApplicationStatus } from "@/types/application";
 import { Application as PrismaApplication } from "@prisma/client";
@@ -223,7 +224,16 @@ export default function KanbanBoard({
       </div>
 
       {/* Swipeable snap-scroll board on mobile, responsive grid on tablet/desktop */}
-      <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className="relative">
+        <div
+          aria-hidden="true"
+          className="from-background pointer-events-none absolute inset-y-0 left-0 z-10 w-4 bg-gradient-to-r to-transparent md:hidden"
+        />
+        <div
+          aria-hidden="true"
+          className="from-background pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l to-transparent md:hidden"
+        />
+        <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-3 2xl:grid-cols-6">
         {POSSIBLE_APPLICATION_STATUSES.map((status) => {
           const columnApps = applications
             .filter(
@@ -307,6 +317,7 @@ export default function KanbanBoard({
                       optimisticStatuses[app.id] ??
                       (app.status as ApplicationStatus);
                     const matchMeta = parseAgentMatchMeta(app.notes);
+                    const isStale = isApplicationStale(app);
                     return (
                       <div
                         key={app.id}
@@ -326,8 +337,9 @@ export default function KanbanBoard({
                           setDragOverStatus(null);
                         }}
                         className={cn(
-                          "bg-card border-border/80 focus-visible:ring-ring group cursor-pointer rounded-lg border p-3 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none md:cursor-grab md:active:cursor-grabbing",
-                          draggedId === app.id && "opacity-50",
+                          "bg-card border-border/80 surface-elevated focus-visible:ring-ring group cursor-pointer rounded-lg border p-3 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none md:cursor-grab md:active:cursor-grabbing",
+                          draggedId === app.id &&
+                            "scale-[0.98] rotate-[1deg] opacity-50 shadow-lg",
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -339,12 +351,20 @@ export default function KanbanBoard({
                               className="mt-0.5"
                             />
                             <div className="min-w-0 flex-1">
-                              <p
-                                className="truncate text-sm font-semibold"
-                                title={app.company}
-                              >
-                                {app.company}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p
+                                  className="truncate text-sm font-semibold"
+                                  title={app.company}
+                                >
+                                  {app.company}
+                                </p>
+                                {isStale && (
+                                  <span
+                                    title="No status change in over 7 days"
+                                    className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                                  />
+                                )}
+                              </div>
                               <p
                                 className="text-muted-foreground truncate text-xs"
                                 title={app.position}
@@ -493,10 +513,16 @@ export default function KanbanBoard({
                     );
                   })
                 )}
+                {isOver && columnApps.length > 0 && (
+                  <div className="border-primary/50 bg-primary/8 text-primary flex items-center justify-center rounded-lg border border-dashed py-3 text-xs font-medium">
+                    Drop to move to {status}
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
+        </div>
       </div>
 
       <ApplicationDetailSheet

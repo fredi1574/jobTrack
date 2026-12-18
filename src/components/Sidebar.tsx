@@ -115,7 +115,7 @@ export default function Sidebar() {
           <div className="bg-muted h-12 w-full animate-pulse rounded-lg" />
         ) : session?.user ? (
           <div
-            className={`bg-muted/60 border-border/60 flex items-center gap-3 rounded-lg border p-2 ${
+            className={`bg-muted/60 border-border/60 surface-elevated flex items-center gap-3 rounded-lg border p-2 ${
               collapsed ? "justify-center p-1.5" : ""
             }`}
             title={
@@ -158,7 +158,7 @@ export default function Sidebar() {
         <Link
           href="/support"
           title={collapsed ? "Support" : undefined}
-          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+          className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
             collapsed ? "justify-center px-2" : ""
           } ${
             pathname === "/support"
@@ -166,6 +166,12 @@ export default function Sidebar() {
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
+          {pathname === "/support" && (
+            <span
+              aria-hidden="true"
+              className="bg-primary absolute top-1/2 left-0 h-4 w-1 -translate-y-1/2 rounded-r-full"
+            />
+          )}
           <NavLinkContent
             icon={Coffee}
             label="Support"
@@ -175,7 +181,7 @@ export default function Sidebar() {
         <Link
           href="/privacy"
           title={collapsed ? "Privacy" : undefined}
-          className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+          className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
             collapsed ? "justify-center px-2" : ""
           } ${
             pathname === "/privacy"
@@ -183,6 +189,12 @@ export default function Sidebar() {
               : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
+          {pathname === "/privacy" && (
+            <span
+              aria-hidden="true"
+              className="bg-primary absolute top-1/2 left-0 h-4 w-1 -translate-y-1/2 rounded-r-full"
+            />
+          )}
           <NavLinkContent
             icon={Shield}
             label="Privacy"

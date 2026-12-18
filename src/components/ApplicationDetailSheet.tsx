@@ -71,6 +71,55 @@ function formatUtcDate(dateInput: Date | string | null): string {
   return `${day}/${month}/${year}`;
 }
 
+const TIMELINE_DOT_COLORS: Record<string, string> = {
+  "to apply": "bg-indigo-500 ring-indigo-500/20",
+  applied: "bg-sky-500 ring-sky-500/20",
+  assessment: "bg-amber-500 ring-amber-500/20",
+  interview: "bg-violet-500 ring-violet-500/20",
+  offer: "bg-emerald-500 ring-emerald-500/20",
+  rejected: "bg-rose-500 ring-rose-500/20",
+};
+
+function formatElapsedDays(prevDate: string, currDate: string): string | null {
+  const prevMs = Date.parse(prevDate);
+  const currMs = Date.parse(currDate);
+  if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return null;
+  const diffDays = Math.round(Math.abs(currMs - prevMs) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return "<1d";
+  return `+${diffDays}d`;
+}
+
+function splitAgentNotes(notes: string | null): {
+  aiRationale: string | null;
+  remainingNotes: string;
+} {
+  if (!notes) return { aiRationale: null, remainingNotes: "" };
+  const lines = notes.split(/\r?\n/);
+  const headerIdx = lines.findIndex((line) =>
+    /^\[Agent Match Score:/i.test(line.trim()),
+  );
+  if (headerIdx === -1) {
+    return { aiRationale: null, remainingNotes: notes.trim() };
+  }
+
+  const remaining: string[] = [];
+  let aiRationale: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (i === headerIdx) continue;
+    if (/^Tailored Resume:/i.test(trimmed)) continue;
+    if (aiRationale === null && i > headerIdx && trimmed.length > 0) {
+      aiRationale = trimmed;
+      continue;
+    }
+    remaining.push(lines[i]);
+  }
+  return {
+    aiRationale,
+    remainingNotes: remaining.join("\n").trim(),
+  };
+}
+
 export default function ApplicationDetailSheet({
   application,
   currency,
@@ -128,6 +177,9 @@ export default function ApplicationDetailSheet({
   }, [appId, appStatus, appUpdatedKey]);
 
   const matchMeta = application ? parseAgentMatchMeta(application.notes) : null;
+  const { aiRationale, remainingNotes } = application
+    ? splitAgentNotes(application.notes)
+    : { aiRationale: null, remainingNotes: "" };
   const supportedAts = application ? detectSupportedAts(application.url) : null;
   const autoApplying = Boolean(application && autoApplyingId === application.id);
   const removingResume = Boolean(
@@ -188,7 +240,7 @@ export default function ApplicationDetailSheet({
         {application && (
           <div className="flex h-full flex-col overflow-hidden">
             {/* Header */}
-            <div className="border-border/70 shrink-0 border-b px-5 py-4">
+            <div className="from-primary/6 via-muted/30 to-background border-border/70 shrink-0 border-b bg-gradient-to-b px-5 py-4">
               <div className="flex items-start gap-3">
                 <CompanyAvatar
                   company={application.company}
@@ -364,18 +416,46 @@ export default function ApplicationDetailSheet({
                 )}
               </div>
 
+              {/* AI Match Callout */}
+              {matchMeta && (
+                <div className="border-primary/20 bg-primary/5 space-y-1.5 rounded-xl border p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-primary inline-flex items-center gap-1.5 font-semibold">
+                      <Sparkles className="size-3.5" />
+                      AI Match Assessment
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                        getMatchScoreBadgeClass(matchMeta.score),
+                      )}
+                    >
+                      {matchMeta.score}/100
+                      {matchMeta.track ? ` · ${matchMeta.track}` : ""}
+                    </span>
+                  </div>
+                  {aiRationale && (
+                    <p className="text-foreground/85 leading-relaxed">
+                      {aiRationale}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Notes */}
               <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+                <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                   Notes
                 </h3>
-                {application.notes ? (
+                {remainingNotes ? (
                   <div className="bg-muted/40 border-border/60 rounded-xl border p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
-                    {application.notes}
+                    {remainingNotes}
                   </div>
                 ) : (
                   <p className="text-muted-foreground text-xs">
-                    No notes added yet.
+                    {matchMeta
+                      ? "No personal notes added yet."
+                      : "No notes added yet."}
                   </p>
                 )}
               </div>
@@ -459,30 +539,53 @@ export default function ApplicationDetailSheet({
                     )}
                   </p>
                 ) : (
-                  <ol className="border-border/70 ml-2 space-y-2.5 border-l pl-4">
-                    {history.map((entry) => (
-                      <li key={entry.id} className="relative text-xs">
-                        <span className="bg-primary absolute -left-[21px] top-1 size-2 rounded-full" />
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-medium">
-                            {entry.fromStatus ? (
-                              <>
-                                <span className="text-muted-foreground">
-                                  {entry.fromStatus}
-                                </span>
-                                <ArrowRight className="text-muted-foreground size-3" />
-                                <span>{entry.toStatus}</span>
-                              </>
-                            ) : (
-                              <span>Created as {entry.toStatus}</span>
+                  <ol className="border-border/70 ml-2.5 space-y-3 border-l pl-4">
+                    {history.map((entry, idx) => {
+                      const prevEntry = idx > 0 ? history[idx - 1] : null;
+                      const elapsed = prevEntry
+                        ? formatElapsedDays(
+                            prevEntry.changedAt,
+                            entry.changedAt,
+                          )
+                        : null;
+                      const dotColor =
+                        TIMELINE_DOT_COLORS[entry.toStatus.toLowerCase()] ||
+                        "bg-primary ring-primary/20";
+
+                      return (
+                        <li key={entry.id} className="relative text-xs">
+                          <span
+                            className={cn(
+                              "absolute -left-[22px] top-1 size-2.5 rounded-full ring-4",
+                              dotColor,
                             )}
-                          </span>
-                          <span className="text-muted-foreground text-[11px] tabular-nums">
-                            {formatUtcDate(entry.changedAt)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex flex-wrap items-center gap-1.5 font-medium">
+                              {entry.fromStatus ? (
+                                <>
+                                  <span className="text-muted-foreground">
+                                    {entry.fromStatus}
+                                  </span>
+                                  <ArrowRight className="text-muted-foreground size-3" />
+                                  <span>{entry.toStatus}</span>
+                                </>
+                              ) : (
+                                <span>Created as {entry.toStatus}</span>
+                              )}
+                              {elapsed && (
+                                <span className="bg-muted text-muted-foreground rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
+                                  {elapsed}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                              {formatUtcDate(entry.changedAt)}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ol>
                 )}
               </div>

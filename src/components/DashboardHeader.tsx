@@ -1,9 +1,24 @@
 "use client";
 import { Button } from "@/components/ui/button";
 import { DrawerTrigger } from "@/components/ui/drawer";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { CurrencyCode } from "@/lib/currency";
-import { Calendar, Columns3, Table2 } from "lucide-react";
-import ExportCSVButton from "./ExportCSVButton";
+import {
+  Calendar,
+  ChevronDown,
+  Columns3,
+  Download,
+  FileSpreadsheet,
+  Table2,
+  Upload,
+} from "lucide-react";
+import { useState } from "react";
+import ExportCSVButton, { downloadApplicationsCsv } from "./ExportCSVButton";
 import AddApplication from "./modal/AddApplication";
 import ImportApplicationModal from "./modal/ImportApplicationModal";
 
@@ -22,6 +37,8 @@ export default function DashboardHeader({
   scheduleAlertCount,
   currency = "ILS",
 }: DashboardHeaderProps) {
+  const [importOpen, setImportOpen] = useState(false);
+
   return (
     <div className="mb-5 flex flex-col gap-3.5 md:mb-6 md:flex-row md:items-center md:justify-between md:gap-4">
       <div>
@@ -128,8 +145,38 @@ export default function DashboardHeader({
           </Button>
         </DrawerTrigger>
 
-        <ImportApplicationModal />
-        <ExportCSVButton data={dataForCsv} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <FileSpreadsheet className="size-3.5" />
+              <span>Data</span>
+              <ChevronDown className="text-muted-foreground size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuItem
+              onSelect={() => setImportOpen(true)}
+              className="cursor-pointer gap-2"
+            >
+              <Upload className="size-3.5" />
+              Import CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => downloadApplicationsCsv(dataForCsv)}
+              disabled={dataForCsv.length === 0}
+              className="cursor-pointer gap-2"
+            >
+              <Download className="size-3.5" />
+              Export CSV
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <ImportApplicationModal
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          hideTrigger
+        />
         <AddApplication currency={currency} />
       </div>
     </div>

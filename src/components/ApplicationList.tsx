@@ -270,9 +270,9 @@ export default function ApplicationList({
 
   return (
     <>
-      <div className="border-border/70 bg-card overflow-hidden rounded-xl border shadow-xs">
+      <div className="border-border/70 bg-card surface-elevated overflow-hidden rounded-xl border">
         {/* Desktop Table Header */}
-        <div className="bg-muted/40 border-border/70 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_130px_110px_124px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
+        <div className="bg-muted/40 border-border/60 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_130px_110px_124px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
           <div className="flex items-center justify-center">
             <input
               type="checkbox"
@@ -290,7 +290,7 @@ export default function ApplicationList({
         </div>
 
         {/* Rows */}
-        <div className="divide-border/60 divide-y">
+        <div className="divide-border/50 divide-y">
           {paginatedApps.map((app) => {
             const matchMeta = parseAgentMatchMeta(app.notes);
             const isSelected = selectedIds.has(app.id);
@@ -382,7 +382,7 @@ export default function ApplicationList({
 
                   {/* Quick Actions */}
                   <div
-                    className="flex items-center justify-end gap-0.5"
+                    className="flex items-center justify-end gap-0.5 opacity-65 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {app.resumeUrl && (
