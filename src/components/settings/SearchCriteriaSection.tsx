@@ -22,32 +22,28 @@ import {
   type SeniorityLevel,
   type WorkMode,
 } from "@/lib/resume-preferences";
-import { cn } from "@/lib/utils";
 import { RotateCcw } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SettingRow } from "./SettingRow";
-import { formatUtcDate, parseCsv, type AgentRunItem } from "./types";
+import { useSettings } from "./SettingsContext";
+import { AgentRunHistory } from "./search/AgentRunHistory";
+import { TogglePillGroup } from "./search/TogglePillGroup";
+import { parseCsv } from "./types";
 
-interface SearchCriteriaSectionProps {
-  preferences: ResumePreferences;
-  initialMinFitScore: number;
-  initialCurrency: CurrencyCode;
-  agentRuns: AgentRunItem[];
-  onPreferencesUpdated: (next: ResumePreferences) => void;
+function toggleListItem<T>(prev: T[], item: T): T[] {
+  return prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item];
 }
 
-export function SearchCriteriaSection({
-  preferences,
-  initialMinFitScore,
-  initialCurrency,
-  agentRuns,
-  onPreferencesUpdated,
-}: SearchCriteriaSectionProps) {
-  const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
+export function SearchCriteriaSection() {
+  const { initialSettings, preferences, setPreferences } = useSettings();
+
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    initialSettings.currency,
+  );
   const [isSavingCurrency, startSaveCurrency] = useTransition();
   const [agentMinFitScore, setAgentMinFitScore] = useState(
-    String(initialMinFitScore),
+    String(initialSettings.agentMinFitScore),
   );
   const [targetRolesText, setTargetRolesText] = useState(
     preferences.targetRoles.join(", "),
@@ -74,19 +70,7 @@ export function SearchCriteriaSection({
     setSeniorityLevels(saved.seniorityLevels);
     setWorkModes(saved.workModes);
     setEnableGeminiSearch(saved.enableGeminiSearch);
-    onPreferencesUpdated(saved);
-  };
-
-  const toggleSeniority = (level: SeniorityLevel) => {
-    setSeniorityLevels((prev) =>
-      prev.includes(level) ? prev.filter((x) => x !== level) : [...prev, level],
-    );
-  };
-
-  const toggleWorkMode = (mode: WorkMode) => {
-    setWorkModes((prev) =>
-      prev.includes(mode) ? prev.filter((x) => x !== mode) : [...prev, mode],
-    );
+    setPreferences(saved);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -187,52 +171,28 @@ export function SearchCriteriaSection({
         title="Seniority levels"
         description="Unselected levels are automatically excluded. Leave empty for default Junior."
       >
-        <div className="flex flex-wrap gap-2">
-          {SENIORITY_LEVELS.map((level) => {
-            const active = seniorityLevels.includes(level);
-            return (
-              <button
-                key={level}
-                type="button"
-                onClick={() => toggleSeniority(level)}
-                className={cn(
-                  "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground",
-                )}
-              >
-                {formatSeniorityLabel(level)}
-              </button>
-            );
-          })}
-        </div>
+        <TogglePillGroup
+          options={SENIORITY_LEVELS}
+          selected={seniorityLevels}
+          formatLabel={formatSeniorityLabel}
+          onToggle={(level) =>
+            setSeniorityLevels((prev) => toggleListItem(prev, level))
+          }
+        />
       </SettingRow>
 
       <SettingRow
         title="Work modes"
         description="Remote roles automatically filter out mismatched regions (e.g. US-only)."
       >
-        <div className="flex flex-wrap gap-2">
-          {WORK_MODES.map((mode) => {
-            const active = workModes.includes(mode);
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => toggleWorkMode(mode)}
-                className={cn(
-                  "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground",
-                )}
-              >
-                {formatWorkModeLabel(mode)}
-              </button>
-            );
-          })}
-        </div>
+        <TogglePillGroup
+          options={WORK_MODES}
+          selected={workModes}
+          formatLabel={formatWorkModeLabel}
+          onToggle={(mode) =>
+            setWorkModes((prev) => toggleListItem(prev, mode))
+          }
+        />
       </SettingRow>
 
       <SettingRow
@@ -364,64 +324,7 @@ export function SearchCriteriaSection({
         </select>
       </SettingRow>
 
-      <SettingRow
-        title="Recent agent runs"
-        description="History of your last 10 scheduled and manual AI job discovery runs."
-      >
-        {agentRuns.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
-            No discovery runs recorded yet. Click{" "}
-            <strong className="text-foreground">Search Jobs Now</strong> above
-            or wait for the next scheduled run.
-          </p>
-        ) : (
-          <div className="divide-border/60 border-border/70 divide-y rounded-lg border">
-            {agentRuns.map((run) => {
-              const isFailed = run.status === "failed";
-              return (
-                <div
-                  key={run.id}
-                  className="flex flex-col justify-between gap-1.5 p-3 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium",
-                          isFailed
-                            ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                            : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-                        )}
-                      >
-                        {isFailed ? "Failed" : "Completed"}
-                      </span>
-                      <span className="text-muted-foreground capitalize">
-                        {run.trigger}
-                      </span>
-                      <span className="text-muted-foreground tabular-nums">
-                        • {formatUtcDate(run.startedAt)}
-                      </span>
-                    </div>
-                    {isFailed && run.errorMessage ? (
-                      <p className="text-rose-600 dark:text-rose-400 truncate text-xs">
-                        {run.errorMessage}
-                      </p>
-                    ) : (
-                      <p className="text-muted-foreground text-xs tabular-nums">
-                        {run.totalRaw} scanned → {run.freshCount} new →{" "}
-                        <strong className="text-foreground">
-                          {run.createdCount} added
-                        </strong>{" "}
-                        (min score {run.minFitScore})
-                      </p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </SettingRow>
+      <AgentRunHistory agentRuns={initialSettings.agentRuns} />
     </form>
   );
 }

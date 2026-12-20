@@ -7,16 +7,12 @@ import { Check, Copy, Plus, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SettingRow } from "./SettingRow";
+import { useSettings } from "./SettingsContext";
 import { formatUtcDate, type ApiKeyItem } from "./types";
 
-interface DeveloperApiSectionProps {
-  initialApiKeys: ApiKeyItem[];
-}
-
-export function DeveloperApiSection({
-  initialApiKeys,
-}: DeveloperApiSectionProps) {
-  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>(initialApiKeys);
+export function DeveloperApiSection() {
+  const { initialSettings } = useSettings();
+  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>(initialSettings.apiKeys);
   const [newKeyName, setNewKeyName] = useState("");
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);

@@ -1,7 +1,15 @@
 "use server";
 
 import { getServerAuthSession } from "@/lib/auth";
+import { safeDeleteBlob } from "@/lib/blob";
+import { applicationsTag } from "@/lib/cache-tags";
 import { prisma } from "@/lib/prisma";
+import {
+  uploadResumeBlob,
+  validateAndReadResumeFile,
+  type ValidatedResumeFile,
+} from "@/lib/resume-upload";
+import { recordStatusTransition } from "@/lib/status-history";
 import { ensureUrlProtocol } from "@/lib/utils";
 import {
   applicationFormSchema,
@@ -11,119 +19,14 @@ import {
 import { ActionResult } from "@/types/actions";
 import { ApplicationStatus } from "@/types/application";
 import { Prisma } from "@prisma/client";
-import { applicationsTag } from "@/lib/cache-tags";
-import { safeDeleteBlob } from "@/lib/blob";
-import { recordStatusTransition } from "@/lib/status-history";
-import { put } from "@vercel/blob";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 type FormState = ActionResult | undefined | null;
-
-const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-
-interface ValidatedResumeFile {
-  buffer: Buffer;
-  contentType: string;
-  extension: ".pdf" | ".doc" | ".docx";
-  safeBaseName: string;
-}
 
 function revalidateApplicationViews(userId: string) {
   revalidateTag(applicationsTag(userId));
   revalidatePath("/");
   revalidatePath("/statistics");
-}
-
-function detectResumeFileFormat(
-  buffer: Buffer,
-  fileName: string,
-): { contentType: string; extension: ".pdf" | ".doc" | ".docx" } | null {
-  const lowerName = fileName.toLowerCase();
-
-  // PDF: "%PDF-"
-  if (
-    lowerName.endsWith(".pdf") &&
-    buffer.length >= 5 &&
-    buffer.subarray(0, 5).toString("ascii") === "%PDF-"
-  ) {
-    return { contentType: "application/pdf", extension: ".pdf" };
-  }
-
-  // DOCX (ZIP container): PK\x03\x04
-  if (
-    lowerName.endsWith(".docx") &&
-    buffer.length >= 4 &&
-    buffer[0] === 0x50 &&
-    buffer[1] === 0x4b &&
-    buffer[2] === 0x03 &&
-    buffer[3] === 0x04
-  ) {
-    return {
-      contentType:
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      extension: ".docx",
-    };
-  }
-
-  // Legacy DOC (OLE2 Compound File): D0 CF 11 E0 A1 B1 1A E1
-  if (
-    lowerName.endsWith(".doc") &&
-    buffer.length >= 8 &&
-    buffer[0] === 0xd0 &&
-    buffer[1] === 0xcf &&
-    buffer[2] === 0x11 &&
-    buffer[3] === 0xe0 &&
-    buffer[4] === 0xa1 &&
-    buffer[5] === 0xb1 &&
-    buffer[6] === 0x1a &&
-    buffer[7] === 0xe1
-  ) {
-    return { contentType: "application/msword", extension: ".doc" };
-  }
-
-  return null;
-}
-
-async function validateAndReadResumeFile(
-  file: File | null,
-): Promise<{ file: ValidatedResumeFile | null; error: string | null }> {
-  if (!file || file.size === 0) return { file: null, error: null };
-  if (file.size > MAX_RESUME_BYTES) {
-    return { file: null, error: "Resume must be less than 5MB." };
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const format = detectResumeFileFormat(buffer, file.name);
-  if (!format) {
-    return {
-      file: null,
-      error: "Resume must be a valid PDF or Word (.doc, .docx) document.",
-    };
-  }
-
-  const baseName = file.name
-    .replace(/\.[^.]+$/, "")
-    .replace(/[^a-zA-Z0-9._-]/g, "_")
-    .slice(0, 80);
-
-  return {
-    file: {
-      buffer,
-      contentType: format.contentType,
-      extension: format.extension,
-      safeBaseName: baseName || "resume",
-    },
-    error: null,
-  };
-}
-
-async function uploadResumeBlob(file: ValidatedResumeFile): Promise<string> {
-  const uniqueFilename = `resumes/${crypto.randomUUID()}-${file.safeBaseName}${file.extension}`;
-  const blob = await put(uniqueFilename, file.buffer, {
-    access: "public",
-    contentType: file.contentType,
-  });
-  return blob.url;
 }
 
 function parseApplicationFormData(formData: FormData) {
@@ -141,21 +44,46 @@ function parseApplicationFormData(formData: FormData) {
   });
 }
 
-export async function createApplication(
-  _previousState: FormState,
-  formData: FormData,
-): Promise<ActionResult> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
-    return { success: false, error: "Unauthorized" };
-  }
-
+async function prepareValidatedApplicationInput(formData: FormData): Promise<
+  | {
+      ok: true;
+      data: {
+        company: string;
+        position: string;
+        location: string;
+        status: ApplicationStatus;
+        url: string | null;
+        appliedAt: Date;
+        notes: string | null;
+        jobSource: string | null;
+        salary: number | null;
+        interviewDate: Date | null;
+      };
+      validatedResume: ValidatedResumeFile | null;
+    }
+  | { ok: false; errorResult: ActionResult }
+> {
   const parsed = parseApplicationFormData(formData);
   if (!parsed.success) {
     return {
-      success: false,
-      error: "Please fix the highlighted fields.",
-      fieldErrors: formatZodFieldErrors(parsed.error),
+      ok: false,
+      errorResult: {
+        success: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  const sanitizedUrl = ensureUrlProtocol(parsed.data.url);
+  if (parsed.data.url && !sanitizedUrl) {
+    return {
+      ok: false,
+      errorResult: {
+        success: false,
+        error: "Please enter a valid http(s) job link.",
+        fieldErrors: { url: ["Please enter a valid http(s) URL."] },
+      },
     };
   }
 
@@ -168,22 +96,47 @@ export async function createApplication(
   const { file: validatedResume, error: resumeError } =
     await validateAndReadResumeFile(rawResumeFile);
   if (resumeError) {
-    return { success: false, error: resumeError };
-  }
-
-  const sanitizedUrl = ensureUrlProtocol(parsed.data.url);
-  if (parsed.data.url && !sanitizedUrl) {
     return {
-      success: false,
-      error: "Please enter a valid http(s) job link.",
-      fieldErrors: { url: ["Please enter a valid http(s) URL."] },
+      ok: false,
+      errorResult: { success: false, error: resumeError },
     };
   }
 
+  return {
+    ok: true,
+    data: {
+      company: parsed.data.company,
+      position: parsed.data.position,
+      location: parsed.data.location,
+      status: parsed.data.status,
+      url: sanitizedUrl,
+      appliedAt: parsed.data.appliedAt,
+      notes: parsed.data.notes || null,
+      jobSource: parsed.data.jobSource || null,
+      salary: parsed.data.salary,
+      interviewDate:
+        parsed.data.status === "Interview" ? parsed.data.interviewDate : null,
+    },
+    validatedResume,
+  };
+}
+
+export async function createApplication(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<ActionResult> {
+  const session = await getServerAuthSession();
+  if (!session?.user?.id) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const prepared = await prepareValidatedApplicationInput(formData);
+  if (!prepared.ok) return prepared.errorResult;
+
   let resumeBlobUrl: string | null = null;
-  if (validatedResume) {
+  if (prepared.validatedResume) {
     try {
-      resumeBlobUrl = await uploadResumeBlob(validatedResume);
+      resumeBlobUrl = await uploadResumeBlob(prepared.validatedResume);
     } catch (uploadError) {
       console.error("Failed to upload resume - Blob Error:", uploadError);
       return { success: false, error: "Failed to upload resume." };
@@ -193,23 +146,13 @@ export async function createApplication(
   try {
     const created = await prisma.application.create({
       data: {
-        company: parsed.data.company,
-        position: parsed.data.position,
-        status: parsed.data.status,
-        url: sanitizedUrl,
-        location: parsed.data.location,
-        appliedAt: parsed.data.appliedAt,
-        notes: parsed.data.notes || null,
+        ...prepared.data,
         resumeUrl: resumeBlobUrl,
-        jobSource: parsed.data.jobSource || null,
-        salary: parsed.data.salary,
-        interviewDate:
-          parsed.data.status === "Interview" ? parsed.data.interviewDate : null,
         User: { connect: { id: session.user.id } },
       },
       select: { id: true },
     });
-    await recordStatusTransition(created.id, null, parsed.data.status);
+    await recordStatusTransition(created.id, null, prepared.data.status);
   } catch (dbError) {
     console.error("Database error:", dbError);
     await safeDeleteBlob(resumeBlobUrl);
@@ -234,35 +177,8 @@ export async function updateApplication(
     return { success: false, error: "Application ID is missing." };
   }
 
-  const parsed = parseApplicationFormData(formData);
-  if (!parsed.success) {
-    return {
-      success: false,
-      error: "Please fix the highlighted fields.",
-      fieldErrors: formatZodFieldErrors(parsed.error),
-    };
-  }
-
-  const sanitizedUrl = ensureUrlProtocol(parsed.data.url);
-  if (parsed.data.url && !sanitizedUrl) {
-    return {
-      success: false,
-      error: "Please enter a valid http(s) job link.",
-      fieldErrors: { url: ["Please enter a valid http(s) URL."] },
-    };
-  }
-
-  const resumeFileValue = formData.get("resumeFile");
-  const rawResumeFile =
-    resumeFileValue instanceof File && resumeFileValue.size > 0
-      ? resumeFileValue
-      : null;
-
-  const { file: validatedResume, error: resumeError } =
-    await validateAndReadResumeFile(rawResumeFile);
-  if (resumeError) {
-    return { success: false, error: resumeError };
-  }
+  const prepared = await prepareValidatedApplicationInput(formData);
+  if (!prepared.ok) return prepared.errorResult;
 
   const existingApplication = await prisma.application.findFirst({
     where: { id, UserId: session.user.id },
@@ -276,9 +192,9 @@ export async function updateApplication(
   }
 
   let newResumeBlobUrl: string | undefined;
-  if (validatedResume) {
+  if (prepared.validatedResume) {
     try {
-      newResumeBlobUrl = await uploadResumeBlob(validatedResume);
+      newResumeBlobUrl = await uploadResumeBlob(prepared.validatedResume);
     } catch (uploadError) {
       console.error("Failed to upload resume - Blob Error:", uploadError);
       return { success: false, error: "Failed to upload resume." };
@@ -287,24 +203,14 @@ export async function updateApplication(
 
   try {
     const updateData: Prisma.ApplicationUpdateInput = {
-      company: parsed.data.company,
-      position: parsed.data.position,
-      status: parsed.data.status,
-      url: sanitizedUrl,
-      appliedAt: parsed.data.appliedAt,
-      location: parsed.data.location,
-      notes: parsed.data.notes || null,
+      ...prepared.data,
       resumeUrl:
         newResumeBlobUrl !== undefined
           ? newResumeBlobUrl
           : existingApplication.resumeUrl,
-      jobSource: parsed.data.jobSource || null,
-      salary: parsed.data.salary,
-      interviewDate:
-        parsed.data.status === "Interview" ? parsed.data.interviewDate : null,
     };
 
-    if (existingApplication.status !== parsed.data.status) {
+    if (existingApplication.status !== prepared.data.status) {
       updateData.lastStatusChangeDate = new Date();
     }
 
@@ -313,11 +219,11 @@ export async function updateApplication(
       data: updateData,
     });
 
-    if (existingApplication.status !== parsed.data.status) {
+    if (existingApplication.status !== prepared.data.status) {
       await recordStatusTransition(
         existingApplication.id,
         existingApplication.status,
-        parsed.data.status,
+        prepared.data.status,
       );
     }
 

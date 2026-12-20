@@ -11,7 +11,6 @@ import {
   DEFAULT_RESUME_PREFERENCES,
   formatTrackLabel,
   RESUME_TRACKS,
-  type ResumePreferences,
   type ResumeTrack,
 } from "@/lib/resume-preferences";
 import { cn } from "@/lib/utils";
@@ -20,27 +19,19 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SettingRow } from "./SettingRow";
+import { useSettings } from "./SettingsContext";
 import { parseCsv } from "./types";
 
-interface ResumeTailoringSectionProps {
-  preferences: ResumePreferences;
-  masterResumeText: string;
-  hasSavedMasterResume: boolean;
-  isGeminiReady: boolean;
-  onMasterResumeChange: (text: string) => void;
-  onSavedMasterResumeChange: (hasSaved: boolean) => void;
-  onPreferencesUpdated: (next: ResumePreferences) => void;
-}
-
-export function ResumeTailoringSection({
-  preferences,
-  masterResumeText,
-  hasSavedMasterResume,
-  isGeminiReady,
-  onMasterResumeChange,
-  onSavedMasterResumeChange,
-  onPreferencesUpdated,
-}: ResumeTailoringSectionProps) {
+export function ResumeTailoringSection() {
+  const {
+    preferences,
+    setPreferences: onPreferencesUpdated,
+    masterResumeText,
+    setMasterResumeText: onMasterResumeChange,
+    hasSavedMasterResume,
+    setHasSavedMasterResume: onSavedMasterResumeChange,
+    isGeminiReady,
+  } = useSettings();
   const [preferredTrack, setPreferredTrack] = useState<ResumeTrack>(
     preferences.preferredTrack,
   );

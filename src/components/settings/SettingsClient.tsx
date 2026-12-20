@@ -2,17 +2,17 @@
 
 import { SETTINGS_SUBMENU } from "@/components/SidebarNav";
 import { Button } from "@/components/ui/button";
-import type { ResumePreferences } from "@/lib/resume-preferences";
 import { cn } from "@/lib/utils";
 import { Loader2, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { DeveloperApiSection } from "./DeveloperApiSection";
 import { ResumeTailoringSection } from "./ResumeTailoringSection";
 import { SearchCriteriaSection } from "./SearchCriteriaSection";
+import { SettingsProvider, useSettings } from "./SettingsContext";
 import {
   resolveSection,
   SECTION_META,
@@ -24,48 +24,62 @@ interface SettingsClientProps {
   initialSection?: string;
 }
 
-export default function SettingsClient({
-  initialSettings,
-  initialSection,
-}: SettingsClientProps) {
+function SettingsStatusPills({
+  isTelegramReady,
+  isGeminiReady,
+  isResumeReady,
+}: {
+  isTelegramReady: boolean;
+  isGeminiReady: boolean;
+  isResumeReady: boolean;
+}) {
+  const items = [
+    {
+      label: "Telegram",
+      href: "/settings?section=connections",
+      ready: isTelegramReady,
+    },
+    {
+      label: "Gemini",
+      href: "/settings?section=connections",
+      ready: isGeminiReady,
+    },
+    {
+      label: "Resume",
+      href: "/settings?section=resume",
+      ready: isResumeReady,
+    },
+  ];
+
+  return (
+    <div className="text-muted-foreground flex items-center gap-3 text-[11px]">
+      {items.map((item) => (
+        <Link
+          key={item.label}
+          href={item.href}
+          className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+        >
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              item.ready ? "bg-emerald-500" : "bg-amber-500",
+            )}
+          />
+          {item.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function SettingsContent({ initialSection }: { initialSection?: string }) {
   const searchParams = useSearchParams();
   const activeSection = resolveSection(
     searchParams.get("section") ?? initialSection,
   );
+  const { initialSettings, isTelegramReady, isGeminiReady, isResumeReady } =
+    useSettings();
 
-  const [preferences, setPreferences] = useState<ResumePreferences>(
-    initialSettings.resumePreferences,
-  );
-  const [savedChatId, setSavedChatId] = useState(
-    initialSettings.telegramChatId,
-  );
-  const [hasGeminiApiKey, setHasGeminiApiKey] = useState(
-    initialSettings.hasGeminiApiKey,
-  );
-  const [geminiApiKeyMasked, setGeminiApiKeyMasked] = useState(
-    initialSettings.geminiApiKeyMasked,
-  );
-  const [masterResumeText, setMasterResumeText] = useState(
-    initialSettings.masterResume
-      ? JSON.stringify(initialSettings.masterResume, null, 2)
-      : "",
-  );
-  const [hasSavedMasterResume, setHasSavedMasterResume] = useState(
-    Boolean(initialSettings.masterResume),
-  );
-
-  useEffect(() => {
-    setPreferences(initialSettings.resumePreferences);
-    setSavedChatId(initialSettings.telegramChatId);
-    setHasGeminiApiKey(initialSettings.hasGeminiApiKey);
-    setGeminiApiKeyMasked(initialSettings.geminiApiKeyMasked);
-    setMasterResumeText(
-      initialSettings.masterResume
-        ? JSON.stringify(initialSettings.masterResume, null, 2)
-        : "",
-    );
-    setHasSavedMasterResume(Boolean(initialSettings.masterResume));
-  }, [initialSettings]);
   const [isRunningSearch, setIsRunningSearch] = useState(false);
   const [searchTriggeredAt, setSearchTriggeredAt] = useState<string | null>(
     null,
@@ -88,7 +102,7 @@ export default function SettingsClient({
       );
       toast.success(
         data.message ||
-        "Job search started! Check your dashboard or Telegram in 1–2 minutes.",
+          "Job search started! Check your dashboard or Telegram in 1–2 minutes.",
       );
     } catch {
       toast.error("Failed to start job search. Please try again.");
@@ -97,13 +111,6 @@ export default function SettingsClient({
     }
   };
 
-  const isTelegramReady = Boolean(
-    initialSettings.telegramBotConfigured && savedChatId,
-  );
-  const isGeminiReady = Boolean(
-    hasGeminiApiKey || initialSettings.isOwnerFallbackEligible,
-  );
-  const isResumeReady = hasSavedMasterResume;
   const meta = SECTION_META[activeSection];
 
   return (
@@ -152,44 +159,11 @@ export default function SettingsClient({
                 Started at {searchTriggeredAt} — results in 1–2 min
               </span>
             ) : (
-              <div className="text-muted-foreground flex items-center gap-3 text-[11px]">
-                <Link
-                  href="/settings?section=connections"
-                  className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      isTelegramReady ? "bg-emerald-500" : "bg-amber-500",
-                    )}
-                  />
-                  Telegram
-                </Link>
-                <Link
-                  href="/settings?section=connections"
-                  className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      isGeminiReady ? "bg-emerald-500" : "bg-amber-500",
-                    )}
-                  />
-                  Gemini
-                </Link>
-                <Link
-                  href="/settings?section=resume"
-                  className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      isResumeReady ? "bg-emerald-500" : "bg-amber-500",
-                    )}
-                  />
-                  Resume
-                </Link>
-              </div>
+              <SettingsStatusPills
+                isTelegramReady={isTelegramReady}
+                isGeminiReady={isGeminiReady}
+                isResumeReady={isResumeReady}
+              />
             )}
           </div>
         </div>
@@ -215,53 +189,22 @@ export default function SettingsClient({
           })}
         </div>
 
-        {activeSection === "search" && (
-          <SearchCriteriaSection
-            preferences={preferences}
-            initialMinFitScore={initialSettings.agentMinFitScore}
-            initialCurrency={initialSettings.currency}
-            agentRuns={initialSettings.agentRuns}
-            onPreferencesUpdated={setPreferences}
-          />
-        )}
-
-        {activeSection === "resume" && (
-          <ResumeTailoringSection
-            preferences={preferences}
-            masterResumeText={masterResumeText}
-            hasSavedMasterResume={hasSavedMasterResume}
-            isGeminiReady={isGeminiReady}
-            onMasterResumeChange={setMasterResumeText}
-            onSavedMasterResumeChange={setHasSavedMasterResume}
-            onPreferencesUpdated={setPreferences}
-          />
-        )}
-
-        {activeSection === "connections" && (
-          <ConnectionsSection
-            preferences={preferences}
-            savedChatId={savedChatId}
-            telegramBotConfigured={initialSettings.telegramBotConfigured}
-            telegramBotUsername={initialSettings.telegramBotUsername}
-            hasGeminiApiKey={hasGeminiApiKey}
-            geminiApiKeyMasked={geminiApiKeyMasked}
-            isOwner={initialSettings.isOwner}
-            isOwnerFallbackEligible={initialSettings.isOwnerFallbackEligible}
-            inviteCodes={initialSettings.inviteCodes}
-            appUrl={initialSettings.appUrl}
-            onChatIdSaved={setSavedChatId}
-            onGeminiKeyChanged={(hasKey, masked) => {
-              setHasGeminiApiKey(hasKey);
-              setGeminiApiKeyMasked(masked);
-            }}
-            onPreferencesUpdated={setPreferences}
-          />
-        )}
-
-        {activeSection === "api" && (
-          <DeveloperApiSection initialApiKeys={initialSettings.apiKeys} />
-        )}
+        {activeSection === "search" && <SearchCriteriaSection />}
+        {activeSection === "resume" && <ResumeTailoringSection />}
+        {activeSection === "connections" && <ConnectionsSection />}
+        {activeSection === "api" && <DeveloperApiSection />}
       </div>
     </div>
+  );
+}
+
+export default function SettingsClient({
+  initialSettings,
+  initialSection,
+}: SettingsClientProps) {
+  return (
+    <SettingsProvider initialSettings={initialSettings}>
+      <SettingsContent initialSection={initialSection} />
+    </SettingsProvider>
   );
 }

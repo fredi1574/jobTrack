@@ -1,13 +1,18 @@
 "use client";
 
-
 import { POSSIBLE_APPLICATION_STATUSES } from "@/lib/constants";
-import { formatSalary, type CurrencyCode } from "@/lib/currency";
+import { type CurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { Application as PrismaApplication } from "@prisma/client";
 import { useMemo, useState } from "react";
 import ApplicationsByDate from "./ApplicationsByDate";
+import RankedBreakdownPanel, { buildTopCounts } from "./RankedBreakdownPanel";
 import StatusDistribution from "./StatusDistribution";
+import {
+  computeStatisticsMetrics,
+  PipelineConversionFunnel,
+  StatisticsKpiStrip,
+} from "./StatisticsFunnelAndKpis";
 
 const DATE_RANGES = [
   { value: "all", label: "All" },
@@ -26,109 +31,6 @@ const STATUS_DOT_COLORS: Record<string, string> = {
   rejected: "bg-rose-500",
 };
 
-interface RankedItem {
-  label: string;
-  count: number;
-}
-
-function RankedBreakdownPanel({
-  title,
-  subtitle,
-  items,
-  total,
-  barColorClass,
-  emptyLabel,
-}: {
-  title: string;
-  subtitle: string;
-  items: RankedItem[];
-  total: number;
-  barColorClass: string;
-  emptyLabel: string;
-}) {
-  const maxCount = items[0]?.count || 1;
-
-  return (
-    <div className="border-border/60 flex flex-col rounded-xl border p-5">
-      <div className="mb-4 flex items-baseline justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-          <p className="text-muted-foreground text-xs">{subtitle}</p>
-        </div>
-        {items.length > 0 && (
-          <span className="text-muted-foreground text-[11px] tabular-nums">
-            Top {items.length}
-          </span>
-        )}
-      </div>
-
-      {items.length === 0 ? (
-        <p className="text-muted-foreground py-10 text-center text-xs">
-          {emptyLabel}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {items.map((item) => {
-            const widthPct = Math.max(4, Math.round((item.count / maxCount) * 100));
-            const sharePct =
-              total > 0 ? Math.round((item.count / total) * 100) : 0;
-
-            return (
-              <div
-                key={item.label}
-                className="group relative overflow-hidden rounded-md px-2.5 py-1.5"
-              >
-                <div
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute inset-y-0 left-0 rounded-md transition-all duration-300",
-                    barColorClass,
-                  )}
-                  style={{ width: `${widthPct}%` }}
-                />
-                <div className="relative flex items-center justify-between gap-3 text-xs">
-                  <span
-                    className="text-foreground truncate font-medium"
-                    title={item.label}
-                  >
-                    {item.label}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                    <span className="text-foreground font-semibold">
-                      {item.count}
-                    </span>
-                    <span className="text-muted-foreground w-8 text-right text-[11px]">
-                      {sharePct}%
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function buildTopCounts(
-  apps: PrismaApplication[],
-  extractor: (app: PrismaApplication) => string | null | undefined,
-  fallback?: string,
-  limit = 7,
-): RankedItem[] {
-  const counts: Record<string, number> = {};
-  for (const app of apps) {
-    const raw = extractor(app)?.trim() || fallback;
-    if (!raw) continue;
-    counts[raw] = (counts[raw] || 0) + 1;
-  }
-  return Object.entries(counts)
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
-}
-
 export default function StatisticsClient({
   initialApplications,
   interviewedIds = [],
@@ -145,7 +47,6 @@ export default function StatisticsClient({
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRangeFilter, setDateRangeFilter] = useState("all");
 
-  // Date-filtered applications (used for pipeline status pill counts so pills stay meaningful when filtering by status)
   const dateFilteredApplications = useMemo(() => {
     if (dateRangeFilter === "all") return initialApplications;
     const days = parseInt(dateRangeFilter, 10);
@@ -185,93 +86,11 @@ export default function StatisticsClient({
     return map;
   }, [dateFilteredApplications]);
 
-  const metrics = useMemo(() => {
-    const total = filteredApplications.length;
-    if (total === 0) {
-      return {
-        total: 0,
-        activeCount: 0,
-        progressedCount: 0,
-        appliedOrBeyondCount: 0,
-        assessmentOrBeyondCount: 0,
-        interviewCount: 0,
-        offerCount: 0,
-        responseRate: "0%",
-        interviewRate: "0%",
-        offerRate: "0%",
-        avgSalary: null as string | null,
-      };
-    }
-
-    const activeCount = filteredApplications.filter((a) => {
-      const s = a.status.toLowerCase();
-      return s === "applied" || s === "assessment" || s === "interview";
-    }).length;
-
-    const progressedCount = filteredApplications.filter((a) => {
-      const s = a.status.toLowerCase();
-      return s !== "applied" && s !== "to apply";
-    }).length;
-
-    const interviewCount = filteredApplications.filter((a) => {
-      const s = a.status.toLowerCase();
-      return (
-        s === "interview" ||
-        s === "offer" ||
-        Boolean(a.interviewDate) ||
-        interviewedIdSet.has(a.id)
-      );
-    }).length;
-
-    const offerCount = filteredApplications.filter(
-      (a) => a.status.toLowerCase() === "offer",
-    ).length;
-
-    const salaries = filteredApplications
-      .map((a) => a.salary)
-      .filter((s): s is number => typeof s === "number" && s > 0);
-    const avgSalary =
-      salaries.length > 0
-        ? formatSalary(
-            salaries.reduce((sum, v) => sum + v, 0) / salaries.length,
-            currency,
-          )
-        : null;
-
-    const appliedOrBeyondCount = filteredApplications.filter(
-      (a) => a.status.toLowerCase() !== "to apply",
-    ).length;
-
-    const assessmentOrBeyondCount = filteredApplications.filter((a) => {
-      const s = a.status.toLowerCase();
-      return (
-        s === "assessment" ||
-        s === "interview" ||
-        s === "offer" ||
-        Boolean(a.interviewDate) ||
-        interviewedIdSet.has(a.id)
-      );
-    }).length;
-
-    const pctOfApplied = (n: number) =>
-      appliedOrBeyondCount > 0
-        ? `${Math.min(100, Math.round((n / appliedOrBeyondCount) * 100))}%`
-        : "0%";
-
-    return {
-      total,
-      activeCount,
-      progressedCount,
-      appliedOrBeyondCount,
-      assessmentOrBeyondCount,
-      interviewCount,
-      offerCount,
-      responseRate: pctOfApplied(progressedCount),
-      interviewRate: pctOfApplied(interviewCount),
-      offerRate: pctOfApplied(offerCount),
-      avgSalary,
-    };
-  }, [filteredApplications, interviewedIdSet, currency]);
+  const metrics = useMemo(
+    () =>
+      computeStatisticsMetrics(filteredApplications, interviewedIdSet, currency),
+    [filteredApplications, interviewedIdSet, currency],
+  );
 
   const topPositions = useMemo(
     () => buildTopCounts(filteredApplications, (a) => a.position),
@@ -380,146 +199,9 @@ export default function StatisticsClient({
         })}
       </div>
 
-      {/* Unified Hairline-Divided Hero KPI Strip */}
-      <div className="border-border/60 divide-border/60 grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border lg:grid-cols-4 lg:divide-y-0">
-        <div className="p-4 sm:p-5">
-          <p className="text-muted-foreground text-xs font-medium">
-            Applications
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-            {metrics.total}
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-            {metrics.activeCount} active in pipeline
-          </p>
-        </div>
+      <StatisticsKpiStrip metrics={metrics} />
 
-        <div className="p-4 sm:p-5">
-          <p className="text-muted-foreground text-xs font-medium">
-            Response Rate
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-            {metrics.responseRate}
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-            {metrics.progressedCount} progressed past applied
-          </p>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <p className="text-muted-foreground text-xs font-medium">
-            Interview Rate
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-            {metrics.interviewRate}
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-            {metrics.interviewCount} reached interview
-          </p>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <p className="text-muted-foreground text-xs font-medium">
-            {metrics.avgSalary ? "Offer Rate & Salary" : "Offer Rate"}
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-            {metrics.offerRate}
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-            {metrics.offerCount} offer{metrics.offerCount === 1 ? "" : "s"}
-            {metrics.avgSalary ? ` · Avg ${metrics.avgSalary}` : " received"}
-          </p>
-        </div>
-      </div>
-
-      {/* Pipeline Conversion Funnel Bar */}
-      {metrics.total > 0 && (
-        <div className="border-border/60 rounded-xl border p-5">
-          <div className="mb-4 flex items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight">
-                Pipeline Conversion Funnel
-              </h2>
-              <p className="text-muted-foreground text-xs">
-                Stage-to-stage progression including historical interviews
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              {
-                label: "Applied",
-                count: metrics.appliedOrBeyondCount ?? 0,
-                prev: metrics.appliedOrBeyondCount ?? 0,
-                barClass: "bg-sky-500",
-              },
-              {
-                label: "Assessment+",
-                count: metrics.assessmentOrBeyondCount ?? 0,
-                prev: metrics.appliedOrBeyondCount ?? 0,
-                barClass: "bg-amber-500",
-              },
-              {
-                label: "Interviewed",
-                count: metrics.interviewCount,
-                prev: metrics.assessmentOrBeyondCount ?? 0,
-                barClass: "bg-violet-500",
-              },
-              {
-                label: "Offers",
-                count: metrics.offerCount,
-                prev: metrics.interviewCount,
-                barClass: "bg-emerald-500",
-              },
-            ].map((stage, idx) => {
-              const base = metrics.appliedOrBeyondCount || 1;
-              const widthPct = Math.min(
-                100,
-                Math.max(
-                  stage.count > 0 ? 6 : 0,
-                  Math.round((stage.count / base) * 100),
-                ),
-              );
-              const stepConv =
-                idx === 0
-                  ? stage.count > 0
-                    ? "100%"
-                    : "0%"
-                  : stage.prev > 0
-                    ? `${Math.min(100, Math.round((stage.count / stage.prev) * 100))}% from prev`
-                    : "0% from prev";
-
-              return (
-                <div
-                  key={stage.label}
-                  className="bg-muted/30 border-border/50 space-y-2 rounded-lg border p-3"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-muted-foreground text-xs font-medium">
-                      {stage.label}
-                    </span>
-                    <span className="text-base font-semibold tabular-nums">
-                      {stage.count}
-                    </span>
-                  </div>
-                  <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-300",
-                        stage.barClass,
-                      )}
-                      style={{ width: `${widthPct}%` }}
-                    />
-                  </div>
-                  <p className="text-muted-foreground text-[11px] tabular-nums">
-                    {stepConv}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <PipelineConversionFunnel metrics={metrics} />
 
       {/* Primary Charts Row (Asymmetric 1.45fr / 1fr) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.45fr_1fr]">

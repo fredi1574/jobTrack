@@ -1,4 +1,5 @@
 import type { CurrencyCode } from "@/lib/currency";
+import { formatUtcDate as formatUtcDateShared } from "@/lib/date.utils";
 import type { ResumePreferences } from "@/lib/resume-preferences";
 
 export interface ApiKeyItem {
@@ -92,11 +93,5 @@ export function parseCsv(val: string): string[] {
 }
 
 export function formatUtcDate(value: Date | string | null): string {
-  if (!value) return "Never";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "Never";
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const year = d.getUTCFullYear();
-  return `${day}/${month}/${year}`;
+  return formatUtcDateShared(value, "Never");
 }
