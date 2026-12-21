@@ -1,4 +1,5 @@
 "use client";
+
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -9,19 +10,13 @@ import {
 } from "@/components/ui/select";
 import { SortDirection } from "@/hooks/useSortableData";
 import { POSSIBLE_APPLICATION_STATUSES, STATUS_ICONS } from "@/lib/constants";
-import type { Application as PrismaApplication } from "@prisma/client";
-import { ArrowDown, ArrowUp, Hourglass, Search, X } from "lucide-react";
+import { Hourglass, Search, X } from "lucide-react";
 import { Input } from "../ui/input";
-
-type SortColumnKey = keyof PrismaApplication;
-
-const MOBILE_SORT_OPTIONS: { value: SortColumnKey; label: string }[] = [
-  { value: "appliedAt", label: "Date Applied" },
-  { value: "company", label: "Company" },
-  { value: "position", label: "Position" },
-  { value: "status", label: "Status" },
-  { value: "location", label: "Location" },
-];
+import {
+  ActiveFilterChips,
+  MobileSortControl,
+  type SortColumnKey,
+} from "./ActiveFilterChips";
 
 interface GlobalFiltersProps {
   locations: string[];
@@ -67,39 +62,24 @@ export default function GlobalFilters({
       staleOnly,
   );
 
-  const handleStatusChange = (value: string) => {
-    const newStatus = value === "all" ? "" : value;
-    onFilterChange({
-      ...currentFilters,
-      status: newStatus,
-    });
-  };
+  const handleStatusChange = (value: string) =>
+    onFilterChange({ ...currentFilters, status: value === "all" ? "" : value });
 
-  const handleLocationChange = (value: string) => {
-    const newLocation = value === "all" ? "" : value;
+  const handleLocationChange = (value: string) =>
     onFilterChange({
       ...currentFilters,
-      location: newLocation,
+      location: value === "all" ? "" : value,
     });
-  };
 
-  const handleSearchChange = (value: string) => {
-    onFilterChange({
-      ...currentFilters,
-      searchTerm: value,
-    });
-  };
+  const handleSearchChange = (value: string) =>
+    onFilterChange({ ...currentFilters, searchTerm: value });
 
   const handleResetFilters = () => {
     if (onResetAll) {
       onResetAll();
       return;
     }
-    onFilterChange({
-      status: "",
-      location: "",
-      searchTerm: "",
-    });
+    onFilterChange({ status: "", location: "", searchTerm: "" });
   };
 
   const validLocations = locations.filter((loc) => loc.trim().length > 0);
@@ -119,42 +99,12 @@ export default function GlobalFilters({
             {totalCount === 1 ? "application" : "applications"}
           </p>
 
-          {/* Mobile Sort Control (< md) */}
           {showMobileSort && onSort && (
-            <div className="flex items-center gap-1 md:hidden">
-              <Select
-                value={(sortColumn as string) || "appliedAt"}
-                onValueChange={(value) => onSort(value as SortColumnKey)}
-              >
-                <SelectTrigger
-                  aria-label="Sort applications by"
-                  className="h-8 w-auto min-w-[116px] gap-1 px-2.5 text-xs"
-                >
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {MOBILE_SORT_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={`Sort direction: ${sortDirection === SortDirection.ASC ? "ascending" : "descending"}`}
-                onClick={() => onSort(sortColumn || "appliedAt")}
-                className="size-8 shrink-0"
-              >
-                {sortDirection === SortDirection.ASC ? (
-                  <ArrowUp className="size-3.5" />
-                ) : (
-                  <ArrowDown className="size-3.5" />
-                )}
-              </Button>
-            </div>
+            <MobileSortControl
+              sortColumn={sortColumn}
+              sortDirection={sortDirection}
+              onSort={onSort}
+            />
           )}
         </div>
 
@@ -250,65 +200,17 @@ export default function GlobalFilters({
         </div>
       </div>
 
-      {/* Active Filter Chips */}
       {hasActiveFilters && (
-        <div className="flex flex-wrap items-center gap-2">
-          {currentFilters.status && (
-            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
-              Status:{" "}
-              {currentFilters.status === "__active__"
-                ? "In Progress"
-                : currentFilters.status}
-              <button
-                type="button"
-                onClick={() => handleStatusChange("all")}
-                aria-label="Remove status filter"
-                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          )}
-          {currentFilters.location && (
-            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
-              Location: {currentFilters.location}
-              <button
-                type="button"
-                onClick={() => handleLocationChange("all")}
-                aria-label="Remove location filter"
-                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          )}
-          {currentFilters.searchTerm.trim() && (
-            <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium">
-              Search: &ldquo;{currentFilters.searchTerm.trim()}&rdquo;
-              <button
-                type="button"
-                onClick={() => handleSearchChange("")}
-                aria-label="Remove search filter"
-                className="hover:bg-primary/20 cursor-pointer rounded-full p-0.5"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          )}
-          {staleOnly && onClearStale && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
-              Stale (7+ days)
-              <button
-                type="button"
-                onClick={onClearStale}
-                aria-label="Remove stale filter"
-                className="cursor-pointer rounded-full p-0.5 hover:bg-amber-500/20"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-          )}
-        </div>
+        <ActiveFilterChips
+          status={currentFilters.status}
+          location={currentFilters.location}
+          searchTerm={currentFilters.searchTerm}
+          staleOnly={staleOnly}
+          onClearStatus={() => handleStatusChange("all")}
+          onClearLocation={() => handleLocationChange("all")}
+          onClearSearch={() => handleSearchChange("")}
+          onClearStale={onClearStale}
+        />
       )}
     </div>
   );

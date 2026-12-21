@@ -2,57 +2,15 @@
 
 import type { FilterState } from "@/components/DashboardClient";
 import { useSortableData } from "@/hooks/useSortableData";
+import {
+  computeDashboardKpis,
+  type DashboardKpiCounts,
+} from "@/lib/metrics";
 import { isApplicationStale } from "@/lib/stale-applications";
 import type { Application } from "@prisma/client";
 import { useMemo, useState } from "react";
 
-export interface DashboardKpiCounts {
-  total: number;
-  toApply: number;
-  active: number;
-  interviews: number;
-  offers: number;
-  addedThisWeek: number;
-  interviewRate: number;
-}
-
-export function computeDashboardKpis(
-  applications: Application[],
-): DashboardKpiCounts {
-  let active = 0;
-  let interviews = 0;
-  let offers = 0;
-  let toApply = 0;
-  let addedThisWeek = 0;
-  const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
-
-  for (const app of applications) {
-    const status = app.status.toLowerCase();
-    if (status === "to apply") toApply++;
-    if (status === "applied" || status === "assessment") active++;
-    if (status === "interview") interviews++;
-    if (status === "offer") offers++;
-    if (app.appliedAt && new Date(app.appliedAt).getTime() >= weekAgoMs) {
-      addedThisWeek++;
-    }
-  }
-
-  const appliedOrBeyond = Math.max(0, applications.length - toApply);
-  const interviewRate =
-    appliedOrBeyond > 0
-      ? Math.round(((interviews + offers) / appliedOrBeyond) * 100)
-      : 0;
-
-  return {
-    total: applications.length,
-    toApply,
-    active,
-    interviews,
-    offers,
-    addedThisWeek,
-    interviewRate,
-  };
-}
+export { computeDashboardKpis, type DashboardKpiCounts };
 
 export function useDashboardFilters(initialApplications: Application[]) {
   const [staleOnly, setStaleOnly] = useState(false);

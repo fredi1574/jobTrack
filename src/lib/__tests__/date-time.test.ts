@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getDaysSince } from "../date.utils";
+import { formatUtcDate, formatUtcShortDate, getDaysSince } from "../date.utils";
 import { formatDate, getUserTimeZone } from "../time.utils";
 
 describe("date and time utilities", () => {
@@ -32,5 +32,18 @@ describe("date and time utilities", () => {
 
   it("returns a non-empty IANA timezone string", () => {
     expect(getUserTimeZone().length).toBeGreaterThan(0);
+  });
+
+  it("formats UTC dates with default and custom fallbacks", () => {
+    expect(formatUtcDate("2026-03-05T23:30:00.000Z")).toBe("05/03/2026");
+    expect(formatUtcDate(null)).toBe("—");
+    expect(formatUtcDate(null, "Never")).toBe("Never");
+    expect(formatUtcDate("invalid-date", "N/A")).toBe("N/A");
+  });
+
+  it("formats short UTC dates and returns empty string for invalid input", () => {
+    expect(formatUtcShortDate("2026-07-09T12:00:00.000Z")).toBe("09/07");
+    expect(formatUtcShortDate(null)).toBe("");
+    expect(formatUtcShortDate("not-a-date")).toBe("");
   });
 });

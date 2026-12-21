@@ -1,6 +1,10 @@
 import "server-only";
 
 import { settingsTag } from "@/lib/cache-tags";
+import {
+  answerTelegramCallbackQuery,
+  sendTelegramDirectMessage,
+} from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import {
   normalizeResumePreferences,
@@ -64,6 +68,53 @@ export async function resolveUserIdByChatId(
   }
 
   return null;
+}
+
+export const UNLINKED_COMMAND_MESSAGE =
+  "Your Telegram account is not linked to JobTrack yet. Open JobTrack → <b>Settings</b> and click <b>Connect Telegram in 1 Click</b> to verify and link your account.";
+
+export const UNLINKED_CALLBACK_ALERT =
+  "Your Telegram Chat ID is not linked in JobTrack Settings.";
+
+export async function requireLinkedUserForCommand(
+  chatId: number,
+): Promise<string | null> {
+  const userId = await resolveUserIdByChatId(String(chatId));
+  if (!userId) {
+    await sendTelegramDirectMessage(chatId, UNLINKED_COMMAND_MESSAGE);
+    return null;
+  }
+  return userId;
+}
+
+export async function requireLinkedUserForCallback(
+  callbackId: string,
+  chatId: string,
+): Promise<string | null> {
+  const userId = await resolveUserIdByChatId(chatId);
+  if (!userId) {
+    await answerTelegramCallbackQuery(callbackId, UNLINKED_CALLBACK_ALERT, true);
+    return null;
+  }
+  return userId;
+}
+
+export function getTelegramAppUrl(): string {
+  return (
+    process.env.NEXTAUTH_URL?.trim().replace(/\/+$/, "") ||
+    "https://job-track-five.vercel.app"
+  );
+}
+
+export function clampListItems(
+  items: string[],
+  maxItems: number,
+  maxLen: number,
+): string[] {
+  return items
+    .map((item) => item.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
 }
 
 export async function getUserResumePreferences(

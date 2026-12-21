@@ -1,8 +1,10 @@
 "use server";
 
-import { getServerAuthSession } from "@/lib/auth";
+import {
+  getAuthUserId,
+  revalidateApplicationViews,
+} from "@/lib/action-helpers";
 import { safeDeleteBlob } from "@/lib/blob";
-import { applicationsTag } from "@/lib/cache-tags";
 import { prisma } from "@/lib/prisma";
 import {
   uploadResumeBlob,
@@ -19,15 +21,8 @@ import {
 import { ActionResult } from "@/types/actions";
 import { ApplicationStatus } from "@/types/application";
 import { Prisma } from "@prisma/client";
-import { revalidatePath, revalidateTag } from "next/cache";
 
 type FormState = ActionResult | undefined | null;
-
-function revalidateApplicationViews(userId: string) {
-  revalidateTag(applicationsTag(userId));
-  revalidatePath("/");
-  revalidatePath("/statistics");
-}
 
 function parseApplicationFormData(formData: FormData) {
   return applicationFormSchema.safeParse({
@@ -125,8 +120,8 @@ export async function createApplication(
   _previousState: FormState,
   formData: FormData,
 ): Promise<ActionResult> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -148,7 +143,7 @@ export async function createApplication(
       data: {
         ...prepared.data,
         resumeUrl: resumeBlobUrl,
-        User: { connect: { id: session.user.id } },
+        User: { connect: { id: userId } },
       },
       select: { id: true },
     });
@@ -159,7 +154,7 @@ export async function createApplication(
     return { success: false, error: "Failed to save application to database." };
   }
 
-  revalidateApplicationViews(session.user.id);
+  revalidateApplicationViews(userId);
   return { message: "Application saved successfully", success: true };
 }
 
@@ -167,8 +162,8 @@ export async function updateApplication(
   _previousState: FormState,
   formData: FormData,
 ): Promise<ActionResult> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -181,7 +176,7 @@ export async function updateApplication(
   if (!prepared.ok) return prepared.errorResult;
 
   const existingApplication = await prisma.application.findFirst({
-    where: { id, UserId: session.user.id },
+    where: { id, UserId: userId },
   });
 
   if (!existingApplication) {
@@ -236,21 +231,21 @@ export async function updateApplication(
     return { success: false, error: "Database error during update." };
   }
 
-  revalidateApplicationViews(session.user.id);
+  revalidateApplicationViews(userId);
   return { success: true, message: "Application updated successfully!" };
 }
 
 export async function deleteApplication(
   id: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
   try {
     const application = await prisma.application.findFirst({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
     });
     if (!application) {
       return {
@@ -260,11 +255,11 @@ export async function deleteApplication(
     }
 
     const deleted = await prisma.application.deleteMany({
-      where: { id: application.id, UserId: session.user.id },
+      where: { id: application.id, UserId: userId },
     });
     if (deleted.count > 0) {
       await safeDeleteBlob(application.resumeUrl);
-      revalidateApplicationViews(session.user.id);
+      revalidateApplicationViews(userId);
     }
     return { success: true };
   } catch (dbError) {
@@ -276,14 +271,14 @@ export async function deleteApplication(
 export async function removeResume(
   id: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
   try {
     const application = await prisma.application.findFirst({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
     });
     if (!application) {
       return {
@@ -297,7 +292,7 @@ export async function removeResume(
       data: { resumeUrl: null },
     });
     await safeDeleteBlob(application.resumeUrl);
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during removeResume:", dbError);
@@ -309,8 +304,8 @@ export async function updateApplicationStatus(
   id: string,
   status: ApplicationStatus,
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -321,7 +316,7 @@ export async function updateApplicationStatus(
 
   try {
     const existing = await prisma.application.findFirst({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
       select: { id: true, status: true },
     });
 
@@ -350,7 +345,7 @@ export async function updateApplicationStatus(
       parsedStatus.data,
     );
 
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during update:", dbError);
@@ -361,14 +356,14 @@ export async function updateApplicationStatus(
 export async function toggleApplicationPin(
   id: string,
 ): Promise<{ success: boolean; pinned?: boolean; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
   try {
     const application = await prisma.application.findFirst({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
       select: { id: true, pinned: true },
     });
     if (!application) {
@@ -383,7 +378,7 @@ export async function toggleApplicationPin(
       where: { id: application.id },
       data: { pinned: nextPinned },
     });
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true, pinned: nextPinned };
   } catch (dbError) {
     console.error("Database error during pin toggle:", dbError);
@@ -394,14 +389,14 @@ export async function toggleApplicationPin(
 export async function resetLastStatusChangeDate(
   id: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
   try {
     const result = await prisma.application.updateMany({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
       data: { lastStatusChangeDate: new Date() },
     });
 
@@ -412,7 +407,7 @@ export async function resetLastStatusChangeDate(
       };
     }
 
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true };
   } catch (dbError) {
     console.error("Database error during resetLastStatusChangeDate:", dbError);
@@ -427,8 +422,8 @@ export async function bulkUpdateApplicationStatus(
   ids: string[],
   status: ApplicationStatus,
 ): Promise<{ success: boolean; updatedCount?: number; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -444,7 +439,7 @@ export async function bulkUpdateApplicationStatus(
 
   try {
     const existing = await prisma.application.findMany({
-      where: { id: { in: uniqueIds }, UserId: session.user.id },
+      where: { id: { in: uniqueIds }, UserId: userId },
       select: { id: true, status: true },
     });
 
@@ -460,7 +455,7 @@ export async function bulkUpdateApplicationStatus(
     const targetIds = toChange.map((a) => a.id);
 
     await prisma.application.updateMany({
-      where: { id: { in: targetIds }, UserId: session.user.id },
+      where: { id: { in: targetIds }, UserId: userId },
       data: {
         status: parsedStatus.data,
         lastStatusChangeDate: now,
@@ -481,7 +476,7 @@ export async function bulkUpdateApplicationStatus(
         .catch(() => {});
     }
 
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true, updatedCount: toChange.length };
   } catch (dbError) {
     console.error("Database error during bulkUpdateApplicationStatus:", dbError);
@@ -492,8 +487,8 @@ export async function bulkUpdateApplicationStatus(
 export async function bulkDeleteApplications(
   ids: string[],
 ): Promise<{ success: boolean; deletedCount?: number; error?: string }> {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -504,7 +499,7 @@ export async function bulkDeleteApplications(
 
   try {
     const existing = await prisma.application.findMany({
-      where: { id: { in: uniqueIds }, UserId: session.user.id },
+      where: { id: { in: uniqueIds }, UserId: userId },
       select: { id: true, resumeUrl: true },
     });
 
@@ -515,13 +510,13 @@ export async function bulkDeleteApplications(
     await prisma.application.deleteMany({
       where: {
         id: { in: existing.map((a) => a.id) },
-        UserId: session.user.id,
+        UserId: userId,
       },
     });
 
     await Promise.all(existing.map((a) => safeDeleteBlob(a.resumeUrl)));
 
-    revalidateApplicationViews(session.user.id);
+    revalidateApplicationViews(userId);
     return { success: true, deletedCount: existing.length };
   } catch (dbError) {
     console.error("Database error during bulkDeleteApplications:", dbError);
@@ -530,14 +525,14 @@ export async function bulkDeleteApplications(
 }
 
 export async function getApplicationDetails(id: string) {
-  const session = await getServerAuthSession();
-  if (!session?.user?.id) {
+  const userId = await getAuthUserId();
+  if (!userId) {
     return { success: false as const, error: "Unauthorized" };
   }
 
   try {
     const app = await prisma.application.findFirst({
-      where: { id, UserId: session.user.id },
+      where: { id, UserId: userId },
       select: { id: true, company: true },
     });
 
@@ -555,7 +550,7 @@ export async function getApplicationDetails(id: string) {
         .catch(() => []),
       prisma.contact.findMany({
         where: {
-          userId: session.user.id,
+          userId: userId,
           OR: [
             { applicationId: app.id },
             { company: { equals: app.company, mode: "insensitive" } },

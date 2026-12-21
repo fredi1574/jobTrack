@@ -1,38 +1,17 @@
 "use client";
+
 import { resetLastStatusChangeDate } from "@/app/actions/application";
 import { Calendar } from "@/components/ui/calendar";
-import { getDaysSinceUpdate, isApplicationStale } from "@/lib/stale-applications";
+import { isApplicationStale } from "@/lib/stale-applications";
 import type { Application as PrismaApplication } from "@prisma/client";
-import { formatDuration, intervalToDuration, isToday } from "date-fns";
-import {
-  Calendar as CalendarIcon,
-  CalendarCheck2,
-  Clock,
-  ClockAlert,
-  MapPin,
-  Timer,
-  Trash2,
-} from "lucide-react";
+import { CalendarCheck2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
-import type { Day as DayPickerDay } from "react-day-picker";
 import { useMemo, useState } from "react";
+import type { Day as DayPickerDay } from "react-day-picker";
 import { toast } from "sonner";
 import DeleteApplicationModal from "./modal/DeleteApplicationModal";
-import { Button } from "./ui/button";
-
-function formatTime(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
-}
-
-function formatDayMonthYear(date: Date): string {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}/${month}/${year}`;
-}
+import { ScheduleUpdateItem } from "./schedule/ScheduleUpdateItem";
 
 function ScheduleCalendarDay({
   modifiers,
@@ -61,7 +40,6 @@ export default function ScheduleView({
   applications: PrismaApplication[];
 }) {
   const router = useRouter();
-
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deletingApplication, setDeletingApplication] =
     useState<PrismaApplication | null>(null);
@@ -98,49 +76,30 @@ export default function ScheduleView({
     }
   };
 
-  const interviewApplications = useMemo(() => {
-    return applications.filter(
-      (application) =>
-        application.status === "Interview" && Boolean(application.interviewDate),
-    );
-  }, [applications]);
-
-  const interviewDates = useMemo(() => {
-    return interviewApplications.map(
-      (application) => new Date(application.interviewDate as Date),
-    );
-  }, [interviewApplications]);
-
-  const upcomingInterviews = useMemo(() => {
-    const now = Date.now();
-    return applications
-      .filter(
-        (application) =>
-          application.status === "Interview" &&
-          application.interviewDate &&
-          new Date(application.interviewDate).getTime() >= now,
-      )
-      .sort(
-        (a, b) =>
-          new Date(a.interviewDate!).getTime() -
-          new Date(b.interviewDate!).getTime(),
-      );
-  }, [applications]);
-
-  const noResponseApplications = useMemo(() => {
-    const now = new Date();
-    return applications.filter((application) =>
-      isApplicationStale(application, now),
-    );
-  }, [applications]);
+  const interviewDates = useMemo(
+    () =>
+      applications
+        .filter((a) => a.status === "Interview" && Boolean(a.interviewDate))
+        .map((a) => new Date(a.interviewDate as Date)),
+    [applications],
+  );
 
   const mergedApplications = useMemo(() => {
-    const combined = [...upcomingInterviews, ...noResponseApplications];
-    const uniqueApplications = Array.from(
-      new Map(combined.map((app) => [app.id, app])).values(),
+    const now = new Date();
+    const nowMs = now.getTime();
+    const upcomingInterviews = applications.filter(
+      (a) =>
+        a.status === "Interview" &&
+        a.interviewDate &&
+        new Date(a.interviewDate).getTime() >= nowMs,
+    );
+    const staleApps = applications.filter((a) => isApplicationStale(a, now));
+
+    const unique = Array.from(
+      new Map([...upcomingInterviews, ...staleApps].map((a) => [a.id, a])).values(),
     );
 
-    return uniqueApplications.sort((a, b) => {
+    return unique.sort((a, b) => {
       const dateA = a.interviewDate
         ? new Date(a.interviewDate)
         : a.lastStatusChangeDate
@@ -152,9 +111,7 @@ export default function ScheduleView({
           ? new Date(b.lastStatusChangeDate)
           : null;
 
-      if (dateA && dateB) {
-        return dateA.getTime() - dateB.getTime();
-      }
+      if (dateA && dateB) return dateA.getTime() - dateB.getTime();
       if (dateA) return -1;
       if (dateB) return 1;
 
@@ -163,7 +120,7 @@ export default function ScheduleView({
         a.position.localeCompare(b.position)
       );
     });
-  }, [upcomingInterviews, noResponseApplications]);
+  }, [applications]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
@@ -171,9 +128,7 @@ export default function ScheduleView({
         mode="single"
         className="mx-auto w-full max-w-[330px] shrink-0 rounded-lg border"
         components={SCHEDULE_CALENDAR_COMPONENTS}
-        modifiers={{
-          interview: interviewDates,
-        }}
+        modifiers={{ interview: interviewDates }}
       />
 
       <h2 className="mt-4 mb-2 text-center text-base font-bold sm:text-lg">
@@ -191,121 +146,15 @@ export default function ScheduleView({
         </div>
       ) : (
         <ul className="space-y-2.5 pb-2">
-          {mergedApplications.map((application) => {
-            const now = new Date();
-            const interviewDateObj = application.interviewDate
-              ? new Date(application.interviewDate)
-              : null;
-            const hasUpcomingInterview =
-              application.status === "Interview" &&
-              interviewDateObj !== null &&
-              !Number.isNaN(interviewDateObj.getTime()) &&
-              interviewDateObj.getTime() >= now.getTime();
-            const isStale = isApplicationStale(application, now);
-            const remainingText =
-              hasUpcomingInterview &&
-              interviewDateObj &&
-              isToday(interviewDateObj)
-                ? formatDuration(
-                    intervalToDuration({
-                      start: now,
-                      end: interviewDateObj,
-                    }),
-                    { format: ["hours", "minutes"] },
-                  ) || "< 1 minute"
-                : null;
-
-            return (
-              <li
-                key={application.id}
-                className={`flex w-full flex-col gap-2 rounded-lg border p-3.5 ${
-                  hasUpcomingInterview
-                    ? "border-purple-200 bg-purple-100/80 text-purple-900 dark:border-purple-500/30 dark:bg-purple-500/20 dark:text-purple-200"
-                    : "border-red-200 bg-red-100/80 text-red-900 dark:border-red-500/30 dark:bg-red-500/20 dark:text-red-200"
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-sm leading-snug font-semibold break-words">
-                    {application.company} &ndash; {application.position}
-                  </p>
-                  {application.location && (
-                    <p className="mt-0.5 flex items-center gap-1 text-xs opacity-80">
-                      <MapPin className="size-3 shrink-0" />
-                      <span className="truncate">{application.location}</span>
-                    </p>
-                  )}
-                </div>
-
-                {hasUpcomingInterview && interviewDateObj && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <div className="flex items-center gap-1">
-                      <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="tabular-nums">
-                        {formatDayMonthYear(interviewDateObj)}
-                      </span>
-                      {isToday(interviewDateObj) && (
-                        <span className="font-semibold text-red-600 dark:text-red-300">
-                          (Today)
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 shrink-0" />
-                      <span className="tabular-nums">
-                        {formatTime(interviewDateObj)}
-                      </span>
-                      {remainingText && (
-                        <span className="text-red-600 dark:text-red-300">
-                          ({remainingText} left)
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {isStale && (
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <ClockAlert className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {getDaysSinceUpdate(application, now)} days since last
-                      status change
-                    </span>
-                  </div>
-                )}
-
-                {isStale && (
-                  <div className="mt-1 flex flex-wrap gap-2">
-                    <Button
-                      onClick={(event) =>
-                        handleWaitMore(event, application.id)
-                      }
-                      disabled={resettingId === application.id}
-                      variant="secondary"
-                      size="sm"
-                      className="h-8 flex-1 text-xs text-red-600 dark:text-red-400"
-                    >
-                      <Timer className="h-3.5 w-3.5" />
-                      {resettingId === application.id
-                        ? "Resetting..."
-                        : "Wait More"}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleDeleteClick(application);
-                      }}
-                      className="h-8 flex-1 text-xs"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
-                    </Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {mergedApplications.map((application) => (
+            <ScheduleUpdateItem
+              key={application.id}
+              application={application}
+              isResetting={resettingId === application.id}
+              onWaitMore={handleWaitMore}
+              onDelete={handleDeleteClick}
+            />
+          ))}
         </ul>
       )}
       <DeleteApplicationModal

@@ -102,7 +102,7 @@ function SettingsContent({ initialSection }: { initialSection?: string }) {
       );
       toast.success(
         data.message ||
-          "Job search started! Check your dashboard or Telegram in 1–2 minutes.",
+        "Job search started! Check your dashboard or Telegram in 1–2 minutes.",
       );
     } catch {
       toast.error("Failed to start job search. Please try again.");
