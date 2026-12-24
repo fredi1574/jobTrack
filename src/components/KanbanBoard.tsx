@@ -12,9 +12,9 @@ import { type CurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { ApplicationStatus } from "@/types/application";
 import { Application as PrismaApplication } from "@prisma/client";
-import { Plus } from "lucide-react";
+import { PanelLeftClose, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import ApplicationModals from "./applications/ApplicationModals";
 import KanbanCard from "./kanban/KanbanCard";
@@ -40,17 +40,63 @@ export default function KanbanBoard({
 }: KanbanBoardProps) {
   const router = useRouter();
   const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dragLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeMobileStatus, setActiveMobileStatus] =
     useState<ApplicationStatus>(POSSIBLE_APPLICATION_STATUSES[0]);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
+  const [manuallyExpanded, setManuallyExpanded] = useState<
+    Record<string, boolean>
+  >({});
   const [isAddOpen, setIsAddOpen] = useState(false);
 
   const modals = useApplicationModals(applications);
   const { optimisticStatuses, moveApplicationToStatus } =
     useOptimisticStatusMove(applications);
 
+  const clearDragLeaveTimer = () => {
+    if (dragLeaveTimerRef.current) {
+      clearTimeout(dragLeaveTimerRef.current);
+      dragLeaveTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (dragLeaveTimerRef.current) {
+        clearTimeout(dragLeaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDragOverColumn = (
+    e: React.DragEvent<HTMLDivElement>,
+    status: ApplicationStatus,
+  ) => {
+    e.preventDefault();
+    clearDragLeaveTimer();
+    if (dragOverStatus !== status) {
+      setDragOverStatus(status);
+    }
+  };
+
+  const handleDragLeaveColumn = (
+    e: React.DragEvent<HTMLDivElement>,
+    status: ApplicationStatus,
+  ) => {
+    if (
+      dragOverStatus === status &&
+      !e.currentTarget.contains(e.relatedTarget as Node | null)
+    ) {
+      clearDragLeaveTimer();
+      dragLeaveTimerRef.current = setTimeout(() => {
+        setDragOverStatus((current) => (current === status ? null : current));
+      }, 140);
+    }
+  };
+
   const handleDrop = async (targetStatus: ApplicationStatus) => {
+    clearDragLeaveTimer();
     setDragOverStatus(null);
     if (!draggedId) return;
 
@@ -58,7 +104,29 @@ export default function KanbanBoard({
     setDraggedId(null);
     if (!app) return;
 
+    setManuallyExpanded((prev) => {
+      if (!prev[targetStatus]) return prev;
+      const next = { ...prev };
+      delete next[targetStatus];
+      return next;
+    });
+
     await moveApplicationToStatus(app, targetStatus);
+  };
+
+  const handleDragEnd = () => {
+    clearDragLeaveTimer();
+    setDraggedId(null);
+    setDragOverStatus(null);
+  };
+
+  const toggleManualExpand = (status: ApplicationStatus, expand: boolean) => {
+    setManuallyExpanded((prev) => {
+      if (expand) return { ...prev, [status]: true };
+      const next = { ...prev };
+      delete next[status];
+      return next;
+    });
   };
 
   const handlePin = async (app: PrismaApplication) => {
@@ -81,6 +149,8 @@ export default function KanbanBoard({
       block: "nearest",
     });
   };
+
+  const isDragging = draggedId !== null;
 
   return (
     <>
@@ -113,7 +183,7 @@ export default function KanbanBoard({
         })}
       </div>
 
-      {/* Swipeable snap-scroll board on mobile, horizontal guaranteed-width track on desktop */}
+      {/* Swipeable snap-scroll board on mobile, collapsible horizontal track on desktop */}
       <div className="relative">
         <div
           aria-hidden="true"
@@ -131,7 +201,10 @@ export default function KanbanBoard({
               )
               .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
+            const isEmpty = columnApps.length === 0;
             const isOver = dragOverStatus === status;
+            const isManuallyOpen = Boolean(manuallyExpanded[status]);
+            const isDesktopCollapsed = isEmpty && !isOver && !isManuallyOpen;
 
             return (
               <div
@@ -139,95 +212,171 @@ export default function KanbanBoard({
                 ref={(el) => {
                   columnRefs.current[status] = el;
                 }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (dragOverStatus !== status) setDragOverStatus(status);
-                }}
-                onDragLeave={(e) => {
-                  if (
-                    dragOverStatus === status &&
-                    !e.currentTarget.contains(e.relatedTarget as Node | null)
-                  ) {
-                    setDragOverStatus(null);
-                  }
-                }}
+                onDragEnter={(e) => handleDragOverColumn(e, status)}
+                onDragOver={(e) => handleDragOverColumn(e, status)}
+                onDragLeave={(e) => handleDragLeaveColumn(e, status)}
                 onDrop={(e) => {
                   e.preventDefault();
                   handleDrop(status);
                 }}
                 className={cn(
-                  "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border border-t-2 p-3 transition-colors md:min-h-[420px] md:w-auto md:max-w-none md:min-w-[280px] md:flex-1",
+                  "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col overflow-hidden rounded-xl border border-t-2 p-3 transition-[flex-grow,flex-basis,min-width,padding,background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:min-h-[420px] md:w-auto md:max-w-none",
                   COLUMN_TOP_ACCENT[status.toLowerCase()],
+                  isDesktopCollapsed
+                    ? "md:min-w-[60px] md:shrink-0 md:grow-0 md:basis-[60px] md:px-2 md:py-3"
+                    : "md:min-w-[280px] md:shrink-0 md:grow md:basis-[280px]",
+                  isDesktopCollapsed &&
+                    isDragging &&
+                    "md:border-primary/50 md:bg-primary/[0.04] md:border-dashed",
                   isOver && "border-primary bg-primary/5 ring-primary/20 ring-2",
                 )}
               >
-                <div className="bg-muted/40 sticky top-0 z-10 mb-3 flex items-center justify-between px-1 py-0.5 backdrop-blur-xs">
+                {/* Desktop Collapsed Vertical Strip */}
+                {isDesktopCollapsed && (
                   <div
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-                      STATUS_COLORS[status.toLowerCase()],
-                    )}
+                    key={`collapsed-${status}`}
+                    className="animate-in fade-in-0 zoom-in-95 hidden h-full flex-1 flex-col items-center justify-between gap-3 duration-200 md:flex"
                   >
-                    {STATUS_ICONS[status.toLowerCase()]}
-                    <span>{status}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleManualExpand(status, true)}
+                      title={`Expand ${status} column (0 applications)`}
+                      aria-label={`Expand ${status} column`}
+                      className="hover:bg-background/70 flex w-full flex-1 cursor-pointer flex-col items-center gap-3 rounded-lg py-1.5 transition-colors"
+                    >
+                      <span
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-full",
+                          STATUS_COLORS[status.toLowerCase()],
+                        )}
+                      >
+                        {STATUS_ICONS[status.toLowerCase()]}
+                      </span>
+
+                      <span className="bg-background text-muted-foreground rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
+                        0
+                      </span>
+
+                      <span
+                        className={cn(
+                          "text-muted-foreground mt-1 text-xs font-semibold tracking-wide whitespace-nowrap transition-colors [writing-mode:vertical-rl] rotate-180",
+                          isDragging && "text-primary",
+                        )}
+                      >
+                        {status}
+                      </span>
+                    </button>
+
                     {status === "To Apply" && (
                       <button
                         type="button"
                         onClick={() => setIsAddOpen(true)}
                         title="Quick add application"
                         aria-label="Quick add application"
-                        className="text-muted-foreground hover:bg-background hover:text-foreground flex size-6 cursor-pointer items-center justify-center rounded-full border border-transparent transition-colors hover:border-border"
+                        className="text-muted-foreground hover:bg-background hover:text-foreground hover:border-border flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent transition-colors"
                       >
-                        <Plus className="size-3.5" />
+                        <Plus className="size-4" />
                       </button>
                     )}
-                    <span className="bg-background text-muted-foreground rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums">
-                      {columnApps.length}
-                    </span>
                   </div>
-                </div>
+                )}
 
-                <div className="flex flex-1 flex-col gap-2.5">
-                  {columnApps.length === 0 ? (
-                    <div className="border-border/60 text-muted-foreground flex flex-1 items-center justify-center rounded-lg border border-dashed p-4 text-center text-xs">
-                      <span className="hidden md:inline">
-                        Drop an application here
-                      </span>
-                      <span className="md:hidden">
-                        No applications in {status}
+                {/* Expanded Column Content (always rendered on mobile, rendered on desktop when not collapsed) */}
+                <div
+                  key={`expanded-${status}-${isDesktopCollapsed ? "hidden" : "open"}`}
+                  className={cn(
+                    "animate-in fade-in-0 flex flex-1 flex-col duration-200",
+                    isDesktopCollapsed && "md:hidden",
+                  )}
+                >
+                  <div className="bg-muted/40 sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 px-1 py-0.5 backdrop-blur-xs">
+                    <div
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+                        STATUS_COLORS[status.toLowerCase()],
+                      )}
+                    >
+                      {STATUS_ICONS[status.toLowerCase()]}
+                      <span>{status}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {status === "To Apply" && (
+                        <button
+                          type="button"
+                          onClick={() => setIsAddOpen(true)}
+                          title="Quick add application"
+                          aria-label="Quick add application"
+                          className="text-muted-foreground hover:bg-background hover:text-foreground hover:border-border flex size-6 cursor-pointer items-center justify-center rounded-full border border-transparent transition-colors"
+                        >
+                          <Plus className="size-3.5" />
+                        </button>
+                      )}
+                      {isEmpty && isManuallyOpen && (
+                        <button
+                          type="button"
+                          onClick={() => toggleManualExpand(status, false)}
+                          title={`Collapse empty ${status} column`}
+                          aria-label={`Collapse ${status} column`}
+                          className="text-muted-foreground hover:bg-background hover:text-foreground hover:border-border hidden size-6 cursor-pointer items-center justify-center rounded-full border border-transparent transition-colors md:flex"
+                        >
+                          <PanelLeftClose className="size-3.5" />
+                        </button>
+                      )}
+                      <span className="bg-background text-muted-foreground rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums">
+                        {columnApps.length}
                       </span>
                     </div>
-                  ) : (
-                    columnApps.map((app) => (
-                      <KanbanCard
-                        key={app.id}
-                        app={app}
-                        currentStatus={
-                          optimisticStatuses[app.id] ??
-                          (app.status as ApplicationStatus)
-                        }
-                        currency={currency}
-                        isDragged={draggedId === app.id}
-                        onDragStart={() => setDraggedId(app.id)}
-                        onDragEnd={() => {
-                          setDraggedId(null);
-                          setDragOverStatus(null);
-                        }}
-                        onView={modals.openDetail}
-                        onPin={handlePin}
-                        onMoveStatus={moveApplicationToStatus}
-                        onEdit={modals.openEdit}
-                        onDelete={modals.openDelete}
-                      />
-                    ))
-                  )}
-                  {isOver && columnApps.length > 0 && (
-                    <div className="border-primary/50 bg-primary/8 text-primary flex items-center justify-center rounded-lg border border-dashed py-3 text-xs font-medium">
-                      Drop to move to {status}
-                    </div>
-                  )}
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-2.5">
+                    {isEmpty ? (
+                      <div
+                        className={cn(
+                          "animate-in fade-in-0 zoom-in-95 border-border/60 text-muted-foreground flex flex-1 items-center justify-center rounded-lg border border-dashed p-4 text-center text-xs duration-200 transition-colors",
+                          isOver &&
+                            "border-primary/60 bg-primary/8 text-primary font-medium",
+                        )}
+                      >
+                        <span className="hidden md:inline">
+                          {isOver
+                            ? `Drop to move to ${status}`
+                            : "Drop an application here"}
+                        </span>
+                        <span className="md:hidden">
+                          No applications in {status}
+                        </span>
+                      </div>
+                    ) : (
+                      columnApps.map((app) => (
+                        <div
+                          key={app.id}
+                          className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200"
+                        >
+                          <KanbanCard
+                            app={app}
+                            currentStatus={
+                              optimisticStatuses[app.id] ??
+                              (app.status as ApplicationStatus)
+                            }
+                            currency={currency}
+                            isDragged={draggedId === app.id}
+                            onDragStart={() => setDraggedId(app.id)}
+                            onDragEnd={handleDragEnd}
+                            onView={modals.openDetail}
+                            onPin={handlePin}
+                            onMoveStatus={moveApplicationToStatus}
+                            onEdit={modals.openEdit}
+                            onDelete={modals.openDelete}
+                          />
+                        </div>
+                      ))
+                    )}
+                    {isOver && columnApps.length > 0 && (
+                      <div className="animate-in fade-in-0 slide-in-from-bottom-1 border-primary/50 bg-primary/8 text-primary flex items-center justify-center rounded-lg border border-dashed py-3 text-xs font-medium duration-150">
+                        Drop to move to {status}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );
