@@ -109,13 +109,33 @@ function sortByTrackRelevance(bullets, trackName) {
   });
 }
 
-const experienceHtml = (master.experience || [])
-  .map((exp) => {
-    const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
-    const items = orderedBullets
-      .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
-      .join("\n          ");
-    return `
+function groupConsecutiveCompanyExperience(experienceList) {
+  const groups = [];
+  for (const exp of experienceList) {
+    const companyKey = String(exp.company || "").trim().toLowerCase();
+    const last = groups[groups.length - 1];
+    if (last && companyKey && last.companyKey === companyKey) {
+      last.roles.push(exp);
+    } else {
+      groups.push({
+        companyKey,
+        company: exp.company || "",
+        roles: [exp],
+      });
+    }
+  }
+  return groups;
+}
+
+const experienceHtml = groupConsecutiveCompanyExperience(master.experience || [])
+  .map((group) => {
+    if (group.roles.length === 1) {
+      const exp = group.roles[0];
+      const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
+      const items = orderedBullets
+        .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
+        .join("\n          ");
+      return `
       <div class="entry">
         <div class="entry-header">
           <div>
@@ -128,6 +148,32 @@ const experienceHtml = (master.experience || [])
         <ul>
           ${items}
         </ul>
+      </div>`;
+    }
+
+    const rolesHtml = group.roles
+      .map((exp) => {
+        const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
+        const items = orderedBullets
+          .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
+          .join("\n            ");
+        return `
+        <div class="sub-role">
+          <div class="entry-header">
+            <span class="entry-title">${escapeHtml(exp.title)}</span>
+            <span class="entry-date">${escapeHtml(exp.period)}</span>
+          </div>
+          <ul>
+            ${items}
+          </ul>
+        </div>`;
+      })
+      .join("\n");
+
+    return `
+      <div class="entry">
+        <div class="company-header">${escapeHtml(group.company)}</div>
+        ${rolesHtml}
       </div>`;
   })
   .join("\n");
@@ -307,6 +353,20 @@ const html = `<!DOCTYPE html>
     .entry-org {
       font-weight: 600;
       color: #374151;
+    }
+    .company-header {
+      font-weight: 700;
+      font-size: 9.8pt;
+      color: #0f172a;
+      margin-bottom: 3px;
+    }
+    .sub-role {
+      margin-bottom: 5px;
+      padding-left: 8px;
+      border-left: 2px solid #cbd5e1;
+    }
+    .sub-role:last-child {
+      margin-bottom: 0;
     }
     .sep {
       color: #9ca3af;
