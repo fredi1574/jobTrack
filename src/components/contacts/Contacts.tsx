@@ -25,7 +25,7 @@ export default function Contacts({
   const mgr = useContactsManager(initialContacts);
 
   return (
-    <div className="container mx-auto max-w-7xl p-4 md:min-h-screen md:p-6 lg:p-8">
+    <div className="w-full px-4 py-6 md:min-h-screen md:px-6 md:py-8 lg:px-8">
       <div className="mb-5 flex flex-col gap-3.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">

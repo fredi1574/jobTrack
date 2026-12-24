@@ -33,7 +33,7 @@ export default function ContactList({
   onDeleteContact,
 }: ContactListProps) {
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {contacts.map((contact) => {
         const subtitle = [contact.company, contact.position]
           .filter(Boolean)

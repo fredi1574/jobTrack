@@ -23,9 +23,12 @@ import { Skeleton } from "./ui/skeleton";
 
 const KanbanBoard = dynamic(() => import("./KanbanBoard"), {
   loading: () => (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <Skeleton key={i} className="h-72 w-full rounded-xl" />
+    <div className="flex gap-4 overflow-hidden">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <Skeleton
+          key={i}
+          className="h-80 w-[280px] shrink-0 rounded-xl md:flex-1"
+        />
       ))}
     </div>
   ),
@@ -98,7 +101,7 @@ export default function DashboardClient({
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
       >
-        <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 md:px-10 md:py-10">
+        <div className="w-full space-y-5 px-4 py-6 md:px-6 md:py-8 lg:px-8">
           <DashboardHeader
             dataForCsv={dataForCsv}
             viewMode={viewMode}

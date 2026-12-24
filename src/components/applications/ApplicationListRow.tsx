@@ -62,7 +62,7 @@ export default function ApplicationListRow({
       )}
     >
       {/* Desktop Row */}
-      <div className="hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_130px_110px_124px] items-center gap-3 md:grid">
+      <div className="hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_140px_110px_156px] items-center gap-3 md:grid">
         <div
           className="flex items-center justify-center"
           onClick={(e) => e.stopPropagation()}

@@ -128,7 +128,7 @@ export default function ApplicationList({
   return (
     <>
       <div className="border-border/70 bg-card surface-elevated overflow-hidden rounded-xl border">
-        <div className="bg-muted/40 border-border/60 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_130px_110px_124px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
+        <div className="bg-muted/40 border-border/60 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_140px_110px_156px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
           <div className="flex items-center justify-center">
             <input
               type="checkbox"

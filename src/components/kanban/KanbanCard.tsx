@@ -76,7 +76,7 @@ export default function KanbanCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cn(
-        "bg-card border-border/80 surface-elevated focus-visible:ring-ring group cursor-pointer rounded-lg border p-3 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none md:cursor-grab md:active:cursor-grabbing",
+        "bg-card border-border/80 surface-elevated focus-visible:ring-ring group min-w-0 cursor-pointer overflow-hidden rounded-lg border p-3 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none md:cursor-grab md:active:cursor-grabbing",
         isDragged && "scale-[0.98] rotate-[1deg] opacity-50 shadow-lg",
       )}
     >
@@ -162,7 +162,7 @@ export default function KanbanCard({
       )}
 
       <div
-        className="border-border/60 mt-2.5 flex items-center justify-between gap-1 border-t pt-2"
+        className="border-border/60 mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t pt-2"
         onClick={(e) => e.stopPropagation()}
       >
         <DropdownMenu>
@@ -170,7 +170,7 @@ export default function KanbanCard({
             <button
               type="button"
               aria-label={`Move ${app.company} to another status`}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors"
+              className="text-muted-foreground hover:bg-accent hover:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors"
             >
               <ArrowRightLeft className="size-3" />
               <span>Move</span>
@@ -196,7 +196,7 @@ export default function KanbanCard({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           {app.resumeUrl && (
             <a
               href={app.resumeUrl}
@@ -214,8 +214,9 @@ export default function KanbanCard({
               href={app.url}
               target="_blank"
               rel="noopener noreferrer"
+              title="Open job link"
               aria-label="Open job link"
-              className="text-muted-foreground hover:text-primary hover:bg-accent flex size-8 items-center justify-center rounded-md transition-colors"
+              className="text-muted-foreground hover:text-primary hover:bg-accent flex size-7 items-center justify-center rounded-md transition-colors"
             >
               <ExternalLink className="size-3.5" />
             </a>
@@ -223,16 +224,18 @@ export default function KanbanCard({
           <button
             type="button"
             onClick={() => onEdit(app)}
+            title="Edit application"
             aria-label="Edit application"
-            className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors"
+            className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors"
           >
             <Pencil className="size-3.5" />
           </button>
           <button
             type="button"
             onClick={() => onDelete(app)}
+            title="Delete application"
             aria-label="Delete application"
-            className="text-muted-foreground flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+            className="text-muted-foreground flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <Trash2 className="size-3.5" />
           </button>

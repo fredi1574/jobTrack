@@ -110,7 +110,7 @@ export default function StatisticsClient({
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-10 md:py-10">
+    <div className="w-full space-y-6 px-4 py-6 md:px-6 md:py-8 lg:px-8">
       {/* Header + Segmented Date Filter */}
       <div className="border-border/70 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">

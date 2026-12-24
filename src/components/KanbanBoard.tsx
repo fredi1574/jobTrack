@@ -113,7 +113,7 @@ export default function KanbanBoard({
         })}
       </div>
 
-      {/* Swipeable snap-scroll board on mobile, responsive grid on tablet/desktop */}
+      {/* Swipeable snap-scroll board on mobile, horizontal guaranteed-width track on desktop */}
       <div className="relative">
         <div
           aria-hidden="true"
@@ -123,7 +123,7 @@ export default function KanbanBoard({
           aria-hidden="true"
           className="from-background pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l to-transparent md:hidden"
         />
-        <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-3 2xl:grid-cols-6">
+        <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] md:mx-0 md:snap-none md:gap-4 md:px-0 md:pb-4">
           {POSSIBLE_APPLICATION_STATUSES.map((status) => {
             const columnApps = applications
               .filter(
@@ -156,7 +156,7 @@ export default function KanbanBoard({
                   handleDrop(status);
                 }}
                 className={cn(
-                  "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border border-t-2 p-3 transition-colors md:min-h-[380px] md:w-auto md:max-w-none",
+                  "bg-muted/40 border-border/70 flex min-h-[300px] w-[84vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl border border-t-2 p-3 transition-colors md:min-h-[420px] md:w-auto md:max-w-none md:min-w-[280px] md:flex-1",
                   COLUMN_TOP_ACCENT[status.toLowerCase()],
                   isOver && "border-primary bg-primary/5 ring-primary/20 ring-2",
                 )}
