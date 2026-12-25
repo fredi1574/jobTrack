@@ -35,8 +35,7 @@ const override = overridePath
     )
   : {};
 
-const trackConfig =
-  master.tracks?.[track] ??
+const trackConfig = master.tracks?.[track] ??
   master.tracks?.fullstack ??
   Object.values(master.tracks || {})[0] ?? {
     headline: "",
@@ -112,7 +111,9 @@ function sortByTrackRelevance(bullets, trackName) {
 function groupConsecutiveCompanyExperience(experienceList) {
   const groups = [];
   for (const exp of experienceList) {
-    const companyKey = String(exp.company || "").trim().toLowerCase();
+    const companyKey = String(exp.company || "")
+      .trim()
+      .toLowerCase();
     const last = groups[groups.length - 1];
     if (last && companyKey && last.companyKey === companyKey) {
       last.roles.push(exp);
@@ -127,13 +128,17 @@ function groupConsecutiveCompanyExperience(experienceList) {
   return groups;
 }
 
-const experienceHtml = groupConsecutiveCompanyExperience(master.experience || [])
+const experienceHtml = groupConsecutiveCompanyExperience(
+  master.experience || [],
+)
   .map((group) => {
     if (group.roles.length === 1) {
       const exp = group.roles[0];
       const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
       const items = orderedBullets
-        .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
+        .map(
+          (b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`,
+        )
         .join("\n          ");
       return `
       <div class="entry">
@@ -155,7 +160,9 @@ const experienceHtml = groupConsecutiveCompanyExperience(master.experience || []
       .map((exp) => {
         const orderedBullets = sortByTrackRelevance(exp.bullets || [], track);
         const items = orderedBullets
-          .map((b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`)
+          .map(
+            (b) => `<li>${escapeHtml(typeof b === "string" ? b : b.text)}</li>`,
+          )
           .join("\n            ");
         return `
         <div class="sub-role">
@@ -233,7 +240,6 @@ if (contact.email) {
   );
 }
 if (contact.phone) contactParts.push(escapeHtml(contact.phone));
-if (contact.location) contactParts.push(escapeHtml(contact.location));
 const safeLinkedin = sanitizeHttpUrl(contact.linkedin);
 if (safeLinkedin) {
   contactParts.push(`<a href="${escapeHtml(safeLinkedin)}">LinkedIn</a>`);
@@ -422,9 +428,7 @@ const html = `<!DOCTYPE html>
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 const isPdfOutput = /\.pdf$/i.test(outPath);
-const htmlPath = isPdfOutput
-  ? outPath.replace(/\.pdf$/i, ".html")
-  : outPath;
+const htmlPath = isPdfOutput ? outPath.replace(/\.pdf$/i, ".html") : outPath;
 
 fs.writeFileSync(htmlPath, html, "utf8");
 
