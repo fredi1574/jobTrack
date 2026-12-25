@@ -2,6 +2,7 @@
 
 import type { FilterState } from "@/components/DashboardClient";
 import { useSortableData } from "@/hooks/useSortableData";
+import { parseAgentMatchMeta } from "@/lib/agent-match";
 import {
   computeDashboardKpis,
   type DashboardKpiCounts,
@@ -11,6 +12,17 @@ import type { Application } from "@prisma/client";
 import { useMemo, useState } from "react";
 
 export { computeDashboardKpis, type DashboardKpiCounts };
+
+export type ApplicationSortKey = keyof Application | "fitScore";
+
+const APPLICATION_SORT_ACCESSORS = {
+  fitScore: (app: Application) => parseAgentMatchMeta(app.notes)?.score ?? null,
+};
+
+const DEFAULT_DESC_SORT_COLUMNS: readonly ApplicationSortKey[] = [
+  "fitScore",
+  "appliedAt",
+];
 
 export function useDashboardFilters(initialApplications: Application[]) {
   const [staleOnly, setStaleOnly] = useState(false);
@@ -108,7 +120,15 @@ export function useDashboardFilters(initialApplications: Application[]) {
     sortColumn,
     sortDirection,
     handleSort,
-  } = useSortableData<Application>(filteredApplications, "appliedAt", "desc");
+  } = useSortableData<Application, ApplicationSortKey>(
+    filteredApplications,
+    "appliedAt",
+    "desc",
+    {
+      customAccessors: APPLICATION_SORT_ACCESSORS,
+      defaultDescColumns: DEFAULT_DESC_SORT_COLUMNS,
+    },
+  );
 
   return {
     filters,

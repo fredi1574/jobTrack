@@ -30,6 +30,35 @@ export function getMatchScoreBadgeClass(score: number): string {
   return "bg-amber-500/12 text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300";
 }
 
+export function getMatchScoreCellStyle(score: number): {
+  cellClass: string;
+  barClass: string;
+  trackClass: string;
+} {
+  if (score >= 85) {
+    return {
+      cellClass:
+        "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+      barClass: "bg-emerald-500 dark:bg-emerald-400",
+      trackClass: "bg-emerald-500/20",
+    };
+  }
+  if (score >= 70) {
+    return {
+      cellClass:
+        "bg-sky-500/10 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+      barClass: "bg-sky-500 dark:bg-sky-400",
+      trackClass: "bg-sky-500/20",
+    };
+  }
+  return {
+    cellClass:
+      "bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    barClass: "bg-amber-500 dark:bg-amber-400",
+    trackClass: "bg-amber-500/20",
+  };
+}
+
 const AVATAR_PALETTES = [
   "bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
   "bg-sky-500/12 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",

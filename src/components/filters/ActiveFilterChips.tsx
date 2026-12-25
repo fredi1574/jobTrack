@@ -8,14 +8,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { ApplicationSortKey } from "@/hooks/useDashboardFilters";
 import { SortDirection } from "@/hooks/useSortableData";
-import type { Application as PrismaApplication } from "@prisma/client";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 
-export type SortColumnKey = keyof PrismaApplication;
+export type SortColumnKey = ApplicationSortKey;
 
 const MOBILE_SORT_OPTIONS: { value: SortColumnKey; label: string }[] = [
   { value: "appliedAt", label: "Date Applied" },
+  { value: "fitScore", label: "Fit Score" },
   { value: "company", label: "Company" },
   { value: "position", label: "Position" },
   { value: "status", label: "Status" },

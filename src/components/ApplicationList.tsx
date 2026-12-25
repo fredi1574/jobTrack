@@ -3,6 +3,7 @@
 import { toggleApplicationPin } from "@/app/actions/application";
 import { useApplicationModals } from "@/hooks/useApplicationModals";
 import { useApplicationSelection } from "@/hooks/useApplicationSelection";
+import type { ApplicationSortKey } from "@/hooks/useDashboardFilters";
 import { type CurrencyCode } from "@/lib/currency";
 import type { Application as PrismaApplication } from "@prisma/client";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
@@ -21,9 +22,9 @@ interface ApplicationListProps {
   totalCount: number;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
-  sortColumn: keyof PrismaApplication | null;
+  sortColumn: ApplicationSortKey | null;
   sortDirection: "asc" | "desc";
-  handleSort: (column: keyof PrismaApplication) => void;
+  handleSort: (column: ApplicationSortKey) => void;
 }
 
 export default function ApplicationList({
@@ -85,10 +86,7 @@ export default function ApplicationList({
     }
   };
 
-  const renderSortButton = (
-    column: keyof PrismaApplication,
-    label: string,
-  ) => {
+  const renderSortButton = (column: ApplicationSortKey, label: string) => {
     const isActive = sortColumn === column;
     return (
       <button
@@ -128,7 +126,7 @@ export default function ApplicationList({
   return (
     <>
       <div className="border-border/70 bg-card surface-elevated overflow-hidden rounded-xl border">
-        <div className="bg-muted/40 border-border/60 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_140px_110px_156px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
+        <div className="bg-muted/40 border-border/60 text-muted-foreground hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_80px_140px_110px_156px] items-center gap-3 border-b px-4 py-2.5 text-xs md:grid">
           <div className="flex items-center justify-center">
             <input
               type="checkbox"
@@ -140,6 +138,9 @@ export default function ApplicationList({
           </div>
           <div>{renderSortButton("company", "Company & Role")}</div>
           <div>{renderSortButton("location", "Location")}</div>
+          <div className="flex justify-center">
+            {renderSortButton("fitScore", "Fit")}
+          </div>
           <div>{renderSortButton("status", "Status")}</div>
           <div>{renderSortButton("appliedAt", "Applied")}</div>
           <div className="text-right">Actions</div>

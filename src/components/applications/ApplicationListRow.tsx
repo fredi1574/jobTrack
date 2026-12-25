@@ -3,6 +3,7 @@
 import StatusDropdown from "@/components/applicationItem/StatusDropdown";
 import {
   getMatchScoreBadgeClass,
+  getMatchScoreCellStyle,
   parseAgentMatchMeta,
 } from "@/lib/agent-match";
 import { formatSalary, type CurrencyCode } from "@/lib/currency";
@@ -16,7 +17,6 @@ import {
   MapPin,
   Pencil,
   Pin,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import CompanyAvatar from "../CompanyAvatar";
@@ -62,7 +62,7 @@ export default function ApplicationListRow({
       )}
     >
       {/* Desktop Row */}
-      <div className="hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_140px_110px_156px] items-center gap-3 md:grid">
+      <div className="hidden grid-cols-[36px_minmax(0,2.2fr)_minmax(0,1.2fr)_80px_140px_110px_156px] items-center gap-3 md:grid">
         <div
           className="flex items-center justify-center"
           onClick={(e) => e.stopPropagation()}
@@ -76,7 +76,7 @@ export default function ApplicationListRow({
           />
         </div>
 
-        {/* Company + Role + Monogram + Fit Score */}
+        {/* Company + Role + Monogram */}
         <div className="flex min-w-0 items-center gap-3">
           <CompanyAvatar company={app.company} url={app.url} size="md" />
           <div className="min-w-0 flex-1">
@@ -84,17 +84,6 @@ export default function ApplicationListRow({
               <span className="truncate text-sm font-semibold">
                 {app.company}
               </span>
-              {matchMeta && (
-                <span
-                  className={cn(
-                    "inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                    getMatchScoreBadgeClass(matchMeta.score),
-                  )}
-                >
-                  <Sparkles className="size-2.5" />
-                  {matchMeta.score}%
-                </span>
-              )}
               {isStale && (
                 <span
                   title="No status change in over 7 days"
@@ -116,6 +105,42 @@ export default function ApplicationListRow({
         {/* Location */}
         <div className="text-muted-foreground truncate text-xs">
           {app.location || "—"}
+        </div>
+
+        {/* Fit Score */}
+        <div>
+          {matchMeta ? (
+            (() => {
+              const style = getMatchScoreCellStyle(matchMeta.score);
+              return (
+                <div
+                  className={cn(
+                    "flex flex-col items-center gap-1 rounded-md px-2 py-1.5",
+                    style.cellClass,
+                  )}
+                >
+                  <span className="text-center text-xs leading-none font-semibold tabular-nums">
+                    {matchMeta.score}%
+                  </span>
+                  <div
+                    className={cn(
+                      "h-1 w-full overflow-hidden rounded-full",
+                      style.trackClass,
+                    )}
+                  >
+                    <div
+                      className={cn("h-full rounded-full", style.barClass)}
+                      style={{ width: `${matchMeta.score}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            <span className="text-muted-foreground block text-center text-xs">
+              —
+            </span>
+          )}
         </div>
 
         {/* Status */}

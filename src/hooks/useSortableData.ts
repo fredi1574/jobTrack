@@ -9,11 +9,16 @@ export type SortDirectionType =
   | typeof SortDirection.ASC
   | typeof SortDirection.DESC;
 
-interface UseSortableDataReturn<T> {
+interface UseSortableDataReturn<T, K extends string = Extract<keyof T, string>> {
   sortedData: T[];
-  sortColumn: keyof T | null;
+  sortColumn: K | null;
   sortDirection: SortDirectionType;
-  handleSort: (columnKey: keyof T) => void;
+  handleSort: (columnKey: K) => void;
+}
+
+interface UseSortableDataOptions<T, K extends string> {
+  customAccessors?: Partial<Record<K, (item: T) => unknown>>;
+  defaultDescColumns?: readonly K[];
 }
 
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/;
@@ -30,16 +35,21 @@ function toDateTimestamp(value: unknown): number | null {
   return null;
 }
 
-export function useSortableData<T extends object>(
+export function useSortableData<
+  T extends object,
+  K extends string = Extract<keyof T, string>,
+>(
   initialData: T[] = [],
-  defaultSortColumn: keyof T | null = null,
+  defaultSortColumn: K | null = null,
   defaultSortDirection: SortDirectionType = SortDirection.ASC,
-): UseSortableDataReturn<T> {
-  const [sortColumn, setSortColumn] = useState<keyof T | null>(
-    defaultSortColumn,
-  );
+  options?: UseSortableDataOptions<T, K>,
+): UseSortableDataReturn<T, K> {
+  const [sortColumn, setSortColumn] = useState<K | null>(defaultSortColumn);
   const [sortDirection, setSortDirection] =
     useState<SortDirectionType>(defaultSortDirection);
+
+  const customAccessors = options?.customAccessors;
+  const defaultDescColumns = options?.defaultDescColumns;
 
   const sortedData = useMemo<T[]>(() => {
     if (!sortColumn) {
@@ -47,10 +57,15 @@ export function useSortableData<T extends object>(
     }
 
     const sortable = [...initialData];
+    const accessor = customAccessors?.[sortColumn];
 
     sortable.sort((a: T, b: T) => {
-      const valA = a[sortColumn];
-      const valB = b[sortColumn];
+      const valA = accessor
+        ? accessor(a)
+        : (a as Record<string, unknown>)[sortColumn];
+      const valB = accessor
+        ? accessor(b)
+        : (b as Record<string, unknown>)[sortColumn];
 
       const isANullish = valA === null || valA === undefined;
       const isBNullish = valB === null || valB === undefined;
@@ -77,20 +92,24 @@ export function useSortableData<T extends object>(
       return sortDirection === SortDirection.ASC ? comparison : -comparison;
     });
     return sortable;
-  }, [initialData, sortColumn, sortDirection]);
+  }, [initialData, sortColumn, sortDirection, customAccessors]);
 
   const handleSort = useCallback(
-    (column: keyof T) => {
+    (column: K) => {
       if (sortColumn === column) {
         setSortDirection((prev) =>
           prev === SortDirection.ASC ? SortDirection.DESC : SortDirection.ASC,
         );
       } else {
         setSortColumn(column);
-        setSortDirection(SortDirection.ASC);
+        setSortDirection(
+          defaultDescColumns?.includes(column)
+            ? SortDirection.DESC
+            : SortDirection.ASC,
+        );
       }
     },
-    [sortColumn],
+    [sortColumn, defaultDescColumns],
   );
 
   return { sortedData, sortColumn, sortDirection, handleSort };
