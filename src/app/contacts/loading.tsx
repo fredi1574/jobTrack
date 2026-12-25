@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ContactsLoading() {
   return (
-    <div className="container mx-auto max-w-7xl p-4 md:min-h-screen md:p-6 lg:p-8">
+    <div className="w-full px-4 py-6 md:min-h-screen md:px-6 md:py-8 lg:px-8">
       <div className="mb-5 flex flex-col gap-3.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="space-y-2">
           <Skeleton className="h-8 w-36" />
@@ -22,8 +22,8 @@ export default function ContactsLoading() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
           <div
             key={i}
             className="bg-card border-border/80 space-y-3 rounded-xl border p-4"
