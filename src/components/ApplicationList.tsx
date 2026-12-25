@@ -142,7 +142,7 @@ export default function ApplicationList({
             {renderSortButton("fitScore", "Fit")}
           </div>
           <div>{renderSortButton("status", "Status")}</div>
-          <div>{renderSortButton("appliedAt", "Applied")}</div>
+          <div>{renderSortButton("appliedAt", "Added")}</div>
           <div className="text-right">Actions</div>
         </div>
 

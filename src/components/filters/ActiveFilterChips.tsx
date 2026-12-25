@@ -15,7 +15,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 export type SortColumnKey = ApplicationSortKey;
 
 const MOBILE_SORT_OPTIONS: { value: SortColumnKey; label: string }[] = [
-  { value: "appliedAt", label: "Date Applied" },
+  { value: "appliedAt", label: "Date Added" },
   { value: "fitScore", label: "Fit Score" },
   { value: "company", label: "Company" },
   { value: "position", label: "Position" },
